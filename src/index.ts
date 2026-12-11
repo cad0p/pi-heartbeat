@@ -4,7 +4,6 @@
  * Extension entry point. Registers:
  *   - timer/heartbeat tools (the alternatives to sleep)
  *   - sleep interceptor (blocks sleep >5s in bash, redirects to timer)
- *   - system prompt injection (teaches the agent about the tools)
  *   - /cancel-timer command
  */
 
@@ -18,7 +17,6 @@ import { replaySessionState, repairTornTail } from "./session-state.js";
 import { currentOwner, sameOwner } from "./process-identity.js";
 import { registerCancelCommand } from "./commands/cancel.js";
 import { registerSleepInterceptor } from "./guards/sleep-interceptor.js";
-import { registerPromptInjection } from "./guards/prompt-injection.js";
 
 export default function activate(pi: ExtensionAPI): void {
 	const manager = new TimerManager(pi);
@@ -27,9 +25,8 @@ export default function activate(pi: ExtensionAPI): void {
 	registerTimerTool(pi, manager);
 	registerHeartbeatTool(pi, manager);
 
-	// Guards — block sleep, inject prompt
+	// Guards — block sleep
 	registerSleepInterceptor(pi);
-	registerPromptInjection(pi);
 
 	// Commands
 	registerCancelCommand(pi, manager);
