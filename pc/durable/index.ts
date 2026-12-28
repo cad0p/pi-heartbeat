@@ -1,12 +1,12 @@
 // Timers and a heartbeat, in bb: the same tools the pi CLI's pi-heartbeat gives
-// the agent, with the same words, the same 30-minute cap and the same behaviour
+// the agent, with the same words, the same longest wait and the same behaviour
 // through a restart — for the agent service behind bb (main's ruling 2026-12-23,
 // lane bb-timers).
 //
 // WHAT THIS FILE IS, AND IS NOT. It is the ADAPTER: the durable half pc-agentd loads
 // (a plain ESM factory `(host) => Extension`, extensions.ts), the four tools, and the
-// two Durable tasks that own the sleeps. Every waking SENTENCE and the cap come from
-// ../words.ts, which Pi Roam's pc-timers imports too, so the same timer reads the same
+// two Durable tasks that own the sleeps. Every waking SENTENCE comes from
+// ../words.ts and the longest wait from ../wait-limit.ts, which Pi Roam's pc-timers imports too, so the same timer reads the same
 // in both apps.
 //
 // NO IMPORT BEYOND THIS FOLDER AND NODE'S OWN. A durable half is loaded from the tree
@@ -31,7 +31,9 @@
 // starting the chat again.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
-import { CANCEL_TOOL, countedSoFar, DEFAULT_MAX_WAIT_MINUTES, heartbeatText, lateNote, nameTaken, timerCancelled, timerNumber, timerText } from "../words.ts";
+import { LONGEST_WAIT, waitRefusal } from "../wait-limit.ts";
+import { waitPlace } from "../wait-place.ts";
+import { CANCEL_TOOL, countedSoFar, heartbeatText, lateNote, nameTaken, timerCancelled, timerNumber, timerText } from "../words.ts";
 
 /** What the tools are called beside `CANCEL_TOOL`: `timer` and `heartbeat` as in the pi CLI, which has no list. */
 export const TIMER_TOOL = "timer";
@@ -52,11 +54,13 @@ export const HEARTBEAT_TASK = "pc.timers.heartbeat";
 
 type ToolAnswer = { output: { type: "text"; text: string }[]; isError?: boolean };
 
-/** What the host gives a half (extensions.ts): four fields, none of them UI. */
+/** What this half uses of what the host gives it (extensions.ts). */
 type Host = {
   readonly name: string;
   log(message: string): void;
   readonly home: string;
+  /** The person's pi folder on this machine. */
+  readonly piDir: string;
   readonly dataDir: string;
 };
 
@@ -124,19 +128,6 @@ function idRefusal(id: string): string | undefined {
   return "Refused: an id may not be empty, start or end with a space, or hold a control character.";
 }
 
-/** Why a wait is refused, in the pi CLI's words (wait-limit.ts): the cap is said by
- *  its own name, so a person can find the setting that raises it. */
-function waitRefusal(kind: "timer" | "heartbeat", seconds: number, capMinutes: number): string | undefined {
-  const cap = capMinutes * 60;
-  if (seconds <= cap) return undefined;
-  const subject = kind === "timer" ? "A timer" : "A heartbeat interval";
-  return (
-    "Refused: " + String(seconds) + "s is longer than the 30-minute limit, which is " + String(capMinutes) +
-    " minutes here. " + subject + " is background work, so it may not outlast that limit. Waits of " +
-    String(capMinutes) + " minutes or less are accepted."
-  );
-}
-
 /** When a moment is, counted from now, the way the pi CLI says it: "in 42s", "in 3 min". */
 function inWords(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000));
@@ -190,7 +181,6 @@ function wakeData(requestId: string, idempotencyKey: string, thread: string, tex
 /** The durable half pc-agentd installs: the four tools and the two tasks. */
 export default function factory(host: Host) {
   const storePath = path.join(host.dataDir, "timers.json");
-  const capMinutes = () => DEFAULT_MAX_WAIT_MINUTES;
 
   // --- the tasks -----------------------------------------------------------
   //
@@ -335,14 +325,14 @@ export default function factory(host: Host) {
         "Set a non-blocking timer. Answers at once — you go idle and the person can chat. When it fires you are woken with the message, as a turn of its own. " +
           "Use this instead of waiting in bash (no sleep, no polling). Several timers may run at once, each named.",
         {
-          seconds: { type: "number", minimum: 1, description: "How long to wait, in seconds: at most " + String(DEFAULT_MAX_WAIT_MINUTES) + " minutes." },
+          seconds: { type: "number", minimum: 1, description: "How long to wait, in seconds: at most " + LONGEST_WAIT + "." },
           message: { type: "string", description: "What to tell the woken agent: what you are waiting for and what to do next." },
           id: { type: "string", description: "A name to cancel it by later; one is made when left out." },
         },
         async (args, api, context) => {
           const seconds = Number(args.seconds ?? 0);
           if (!Number.isFinite(seconds) || seconds < 1) throw new Error("seconds must be at least 1");
-          const refusal = waitRefusal("timer", seconds, capMinutes());
+          const refusal = waitRefusal("timer", seconds, await waitPlace(api, context, host.piDir));
           if (refusal !== undefined) throw new Error(refusal);
           const message = String(args.message ?? "");
           if (message.trim() === "") throw new Error("message must say what the woken agent should do");
@@ -424,7 +414,7 @@ export default function factory(host: Host) {
           "Only one heartbeat runs in a chat; starting one stops the previous. Stop it when the work you watch is done.",
         {
           action: { type: "string", enum: ["start", "stop", "status"] },
-          interval_seconds: { type: "number", minimum: 10, description: "Seconds between pings (60 when left out, at least 10): at most " + String(DEFAULT_MAX_WAIT_MINUTES) + " minutes." },
+          interval_seconds: { type: "number", minimum: 10, description: "Seconds between pings (60 when left out, at least 10): at most " + LONGEST_WAIT + "." },
           message: { type: "string", description: "What each ping should say: what to check and what to do with it." },
         },
         async (args, api, context) => {
@@ -449,7 +439,7 @@ export default function factory(host: Host) {
           if (action !== "start") throw new Error('action must be start, stop or status');
           const intervalSeconds = args.interval_seconds === undefined ? 60 : Number(args.interval_seconds);
           if (!Number.isFinite(intervalSeconds) || intervalSeconds < 10) throw new Error("a heartbeat's interval is at least 10 s");
-          const refusal = waitRefusal("heartbeat", intervalSeconds, capMinutes());
+          const refusal = waitRefusal("heartbeat", intervalSeconds, await waitPlace(api, context, host.piDir));
           if (refusal !== undefined) throw new Error(refusal);
           const message = args.message === undefined || String(args.message).trim() === "" ? "Periodic status check" : String(args.message);
           if (running !== undefined) {

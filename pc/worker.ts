@@ -9,7 +9,7 @@
 // THE TOOLS COME FROM THE THING: held at Global through the kind's seed, so every
 // conversation is given them; a person who wants a bare Pi moves the timers thing
 // away, and the tools go with it, while a timer already armed still wakes.
-import { type Context, contribute, defineFacet, until, withTicks } from "@earendil-works/pi-roam/v1";
+import { type Context, contribute, defineFacet, until } from "@earendil-works/pi-roam/v1";
 import { conversationId } from "@earendil-works/pi-roam/v1/harness";
 import { admitBySessionAccess, defineExtension } from "@earendil-works/pi-roam/v1/worker";
 import {
@@ -35,26 +35,13 @@ import { cancelTool, heartbeatTool, listTool, type OpenTimers, setTool } from ".
  * rule that is checked by somebody restarting a server.
  */
 export function timersPart(things: readonly HeldThing<typeof TimersKind>[], harness: OpenTimers) {
-	const nearest = things.at(-1);
-	if (nearest === undefined) return {};
-	// THE VALUE IS READ OFF THE TICK, NOT OFF THE HELD THING: a part is given `HeldThing`
-	// records ({ thing, workspace, depth, kind, implements, ref, granted }), so a state
-	// field is not a member of the record at all. `withTicks(ref, "read")` is the reference
-	// narrowed by the tick that gives it (docs/harness.md; the coding tools read their
-	// switches exactly so), and every member is a Chord ref read at the call, so a change
-	// on the timers thing is seen by the next call.
-	// MEASURED before this fix: reading `nearest["max-wait-minutes"].value` threw
-	// "Cannot read properties of undefined (reading 'value')" and every one of the four
-	// tools failed in a real pinned Pi Roam (build 202612210324) — a timer was never armed.
-	const read = withTicks(nearest.ref, "read");
-	if (read === undefined) return {};
-	const cap = () => read["max-wait-minutes"].value;
+	if (things.length === 0) return {};
 	return {
 		// The namespace's one line: without it the tools are given no namespace in code mode.
 		description:
 			"Timers and heartbeats: set a timer that wakes you with its message, cancel or list what is armed, and run " +
 			"a heartbeat that pings on an interval.",
-		tools: [setTool(cap, harness), cancelTool(harness), listTool(harness), heartbeatTool(cap, harness)],
+		tools: [setTool(harness), cancelTool(harness), listTool(harness), heartbeatTool(harness)],
 	};
 }
 

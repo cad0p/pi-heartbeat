@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Build what Pi Roam and bb load on a piercloud: pi-heartbeat-<version>-pc.tar.gz and its .sha256.
 #
-# Everything goes out as source. The two words files take the place of the lines in pc/ that name them: neither app
-# has this package's src/ or @cad0p/pi-background-work.
+# Everything goes out as source. Four files take the place of the lines in pc/ that name them, or of the package
+# import that does: neither app has this package's src/ or @cad0p/pi-background-work.
 #
 # Reproducible: sorted names, fixed owner, mode and mtime, gzip without a name.
 #
@@ -20,10 +20,13 @@ cp pc/*.ts pc/*.tsx pc/*.css pc/*.json LICENSE "$stage/"
 cp pc/durable/*.ts "$stage/durable/"
 rm "$stage/css.d.ts"
 cp src/words.ts "$stage/words.ts"
-cp node_modules/@cad0p/pi-background-work/src/footer.ts "$stage/footer.ts"
-# A type is gone once the host has read the file; anything else these two import would be missing there.
-if grep -HnE '^(import|export) .*from' "$stage/words.ts" "$stage/footer.ts" | grep -vE ':import type '; then
-  echo "pack-pc: a words file imports what no host has" >&2
+sed 's#"@cad0p/pi-background-work/policy"#"./policy.ts"#' src/wait-limit.ts > "$stage/wait-limit.ts"
+for name in footer policy; do cp "node_modules/@cad0p/pi-background-work/src/$name.ts" "$stage/$name.ts"; done
+# A type is gone once the host has read the file, and node's own modules are there (the page loads neither file that
+# uses them); anything else these import would be missing.
+if (cd "$stage" && grep -HnE '^(import|export|\}) .*from' words.ts wait-limit.ts footer.ts policy.ts) |
+  grep -vE ':import type |from "node:|from "\./policy\.ts"'; then
+  echo "pack-pc: a shared file imports what no host has" >&2
   exit 1
 fi
 node -e '
