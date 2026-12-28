@@ -31,7 +31,7 @@
 // starting the chat again.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
-import { countedSoFar, DEFAULT_MAX_WAIT_MINUTES, heartbeatText, lateNote, timerNumber, timerText } from "../words.ts";
+import { countedSoFar, DEFAULT_MAX_WAIT_MINUTES, heartbeatText, lateNote, nameTaken, timerNumber, timerText } from "../words.ts";
 
 /** What the four tools are called: the pi CLI's own two names (`timer`,
  *  `heartbeat`), and Pi Roam's two management tools, so one request is the same
@@ -359,7 +359,7 @@ export default function factory(host: Host) {
           const highest = countedSoFar(chat0.highest, Object.keys(chat0.timers));
           const timer = wanted ?? "timer-" + String(highest + 1);
           if (wanted !== undefined && chat0.timers[timer] !== undefined) {
-            throw new Error("a timer [" + timer + "] is armed here already: cancel it first, or give another id");
+            throw new Error(nameTaken(timer, { tool: true }));
           }
           // Kept before the commit's wait: two timers set in the same moment must not get one number.
           chat0.highest = wanted === undefined ? highest + 1 : Math.max(highest, timerNumber(timer));

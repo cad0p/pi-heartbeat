@@ -50,16 +50,23 @@ describe("TimerManager", () => {
 			expect(id).toBe("my-timer");
 		});
 
-		it("replaces timer with same ID", () => {
+		it("refuses an ID that is armed, and the armed timer goes on", () => {
 			manager.setTimer(10, "old", "build-check");
-			manager.setTimer(20, "new", "build-check");
+			expect(() => manager.setTimer(20, "new", "build-check")).toThrow(
+				"a timer [build-check] is armed here already: give another id, or ask the user to cancel it with /cancel-timer build-check",
+			);
 
-			vi.advanceTimersByTime(10_000);
-			expect(mockPi.sendMessage).not.toHaveBeenCalled();
-
-			vi.advanceTimersByTime(10_000);
+			vi.advanceTimersByTime(20_000);
 			expect(mockPi.sendMessage).toHaveBeenCalledOnce();
-			expect(mockPi.sendMessage.mock.calls[0][0].content).toContain("new");
+			expect(mockPi.sendMessage.mock.calls[0][0].content).toContain("old");
+		});
+
+		it("takes an ID again once its timer fired or was cancelled", () => {
+			manager.setTimer(10, "first", "build-check");
+			vi.advanceTimersByTime(10_000);
+			manager.setTimer(10, "second", "build-check");
+			manager.cancelTimer("build-check");
+			expect(manager.setTimer(10, "third", "build-check")).toBe("build-check");
 		});
 
 		it("cancels a timer by ID", () => {
