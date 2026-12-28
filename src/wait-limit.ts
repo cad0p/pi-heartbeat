@@ -17,14 +17,18 @@ import { type PromptCacheModel, promptCacheLifetime, readBackgroundWorkPolicy } 
 /** Where the limit is read, and for which model. */
 export interface WaitPlace {
 	cwd: string;
-	/** Where the person's pi files are; pi's own folder when left out. */
+	/** Where the person's pi files are, when no project's count; the CLI leaves it out. */
 	agentDir?: string;
 	/** The model the session runs on. `id` is there for a pi whose own type knows no `promptCache` yet. */
 	model?: PromptCacheModel & { id?: string };
 }
 
-/** Named in the refusal so the user can find the setting; the package reads it in both places. */
-const SETTING = "`maxBackgroundWait` in `background-work.json` (the project's `.pi/` or the agent directory)";
+/** Named in the refusal so the user can find the setting. The CLI reads it in two places, the apps in one. */
+function settingOf({ agentDir }: WaitPlace): string {
+	return agentDir === undefined
+		? "`maxBackgroundWait` in `background-work.json` (the project's `.pi/` or the agent directory)"
+		: `\`maxBackgroundWait\` in \`${agentDir}/background-work.json\``;
+}
 
 /** What the limit is where the model's prompt cache sets it. */
 const CACHE = "the longest wait that keeps this model's prompt cache";
@@ -49,6 +53,8 @@ export interface WaitCap {
 	limit: number;
 	/** What caps a wait here: the model's prompt cache, the setting, or Node's timer limit. */
 	bound: "cache" | "setting" | "node";
+	/** The setting's name and place, for the refusal. */
+	setting: string;
 }
 
 /** The cap here, from one read of the policy, which states it in minutes. */
@@ -56,7 +62,7 @@ export function waitCap(place: WaitPlace): WaitCap {
 	const requested = readBackgroundWorkPolicy(place).policy.maxBackgroundWait * 60;
 	const limit = Math.min(requested, NODE_TIMER_MAX_SECONDS);
 	const known = promptCacheLifetime(place.model) !== undefined;
-	return { requested, limit, bound: limit < requested ? "node" : known ? "cache" : "setting" };
+	return { requested, limit, bound: known ? "cache" : limit < requested ? "node" : "setting", setting: settingOf(place) };
 }
 
 /**
@@ -73,15 +79,15 @@ export function describeWait(limitSeconds: number): string {
  * The cap, named with the bound that sets it. Only the setting's own branch may name the setting as what
  * to change: where the cache or the runtime binds, raising it changes nothing.
  */
-export function describeCap({ requested, limit, bound }: WaitCap): string {
+export function describeCap({ requested, limit, bound, setting }: WaitCap): string {
 	if (bound === "node") {
 		return (
 			`${NODE_TIMER_MAX_SECONDS}s, the longest delay Node's timers accept — a longer one fires after 1 ms instead. ` +
-			`${SETTING} is ${describeWait(requested)} here, above that runtime limit, so Node's timer limit is what ` +
+			`${setting} is ${describeWait(requested)} here, above that runtime limit, so Node's timer limit is what ` +
 			`binds, not the setting, and raising it will not help`
 		);
 	}
-	return `${bound === "cache" ? CACHE : SETTING}, which is ${describeWait(limit)} here`;
+	return `${bound === "cache" ? CACHE : setting}, which is ${describeWait(limit)} here`;
 }
 
 /** Why a wait is refused, or undefined when it is accepted. A wait equal to the cap is accepted. */

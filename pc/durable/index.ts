@@ -5,8 +5,8 @@
 //
 // WHAT THIS FILE IS, AND IS NOT. It is the ADAPTER: the durable half pc-agentd loads
 // (a plain ESM factory `(host) => Extension`, extensions.ts), the four tools, and the
-// two Durable tasks that own the sleeps. Every waking SENTENCE and the cap come from
-// ../words.ts, which Pi Roam's pc-timers imports too, so the same timer reads the same
+// two Durable tasks that own the sleeps. Every waking SENTENCE comes from
+// ../words.ts and the longest wait from ../wait-limit.ts, which Pi Roam's pc-timers imports too, so the same timer reads the same
 // in both apps.
 //
 // NO IMPORT BEYOND THIS FOLDER AND NODE'S OWN. A durable half is loaded from the tree

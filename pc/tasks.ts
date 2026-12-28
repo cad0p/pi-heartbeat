@@ -92,7 +92,7 @@ export function taskText(id: TaskId): string {
 	return String(id);
 }
 
-// The words and the cap moved to words.ts (lane bb-parity, 2026-12-23): bb's durable half says a
+// The words moved to words.ts (lane bb-parity, 2026-12-23): bb's durable half says a
 // timer's wake with the same bytes, and a second spelling is how two apps drift while both look green.
 // IMPORTED at the top, not only passed on: `export … from` gives this file no names of its own, and every wake of a
 // Pi Roam chat failed with "timerText is not defined" until 2026-12-24.
