@@ -45,7 +45,7 @@ timer(seconds: 60, message: "Check if build #42 finished — run gh run view 42"
 - Returns immediately with timer ID
 - Multiple timers can be active simultaneously
 - Optional `id` parameter for named timers (enables cancellation)
-- Max `maxBackgroundWait` (30 minutes by default, set in `background-work.json`)
+- Max: what keeps the model's prompt cache, 30 minutes for most models
 
 ## Heartbeat
 
@@ -56,7 +56,7 @@ heartbeat(action: "stop")
 ```
 
 - Only one heartbeat active at a time (starting a new one stops the previous)
-- Min interval: 10 seconds; max `maxBackgroundWait` (30 minutes by default)
+- Min interval: 10 seconds; max as for `timer`
 - Tracks tick count for monitoring duration
 
 ## Surviving a restart

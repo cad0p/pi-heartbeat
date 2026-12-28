@@ -4,8 +4,7 @@
 //
 // WHY THESE ROWS: every one of them was a real defect measured in a pinned Pi Roam (build
 // 202612210324) where the chat looked fine and nothing worked:
-//   1. the cap came off the HeldThing record, not off the thing's tick: every tool call threw
-//      "Cannot read properties of undefined (reading 'value')", so a timer was never armed;
+//   1. the longest wait could not be read in a tool call: every call threw, so a timer was never armed;
 //   2. the tick counter was read off task.state instead of task.state.checkpoint: undefined reached
 //      Chord, the heartbeat task faulted 4 ms after it was made, and it never pinged once;
 //   3. every ping was admitted under the same requestId, and Durable dedups by it per conversation:
@@ -14,10 +13,8 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { HeartbeatTask, TimersMadeDoc, TimerTask } from "../../pc/tasks.ts";
 
-/** A HeldThing as the harness passes one: { thing, workspace, depth, kind, implements, ref, granted }.
- * The thing's state is NOT on that record — it is under the tick the reference is granted, which is
- * the whole point of row 1. */
-function held(maxWaitMinutes: number) {
+/** A HeldThing as the harness passes one: { thing, workspace, depth, kind, implements, ref, granted }. */
+function held() {
 	return {
 		thing: "timers-1",
 		workspace: "global",
@@ -25,16 +22,16 @@ function held(maxWaitMinutes: number) {
 		kind: "pc.timers.timers",
 		implements: [],
 		granted: new Set(["read"]),
-		ref: { granted: new Set(["read"]), "max-wait-minutes": { value: maxWaitMinutes } },
+		ref: { granted: new Set(["read"]) },
 	};
 }
 
 type Tool = { name: string; execute: (args: unknown, api: unknown, context: unknown) => Promise<unknown> };
 
-/** The part's tools for a timers thing whose cap is maxWaitMinutes. The module is imported HERE and
+/** The part's tools for a held timers thing. The module is imported HERE and
  * not at the top of the file, so a worker facet that cannot be loaded is this row's red and not
  * every row's. */
-async function partTools(maxWaitMinutes: number): Promise<readonly Tool[]> {
+async function partTools(): Promise<readonly Tool[]> {
 	const module = (await import("../../pc/worker.ts")) as { timersPart?: unknown };
 	assert.equal(
 		typeof module.timersPart,
@@ -42,7 +39,7 @@ async function partTools(maxWaitMinutes: number): Promise<readonly Tool[]> {
 		"worker.ts exports the part's body (timersPart), so its rules can run without a server",
 	);
 	const part = (module.timersPart as (things: unknown, open: unknown) => { tools?: readonly Tool[] })(
-		[held(maxWaitMinutes)],
+		[held()],
 		() => undefined,
 	);
 	assert.ok(part.tools !== undefined, "the part gives tools while the timers thing is held");
@@ -58,10 +55,12 @@ function toolNamed(tools: readonly Tool[], short: string): Tool {
 type Created = { task: { definition: { name: string } }; input: unknown; options: unknown };
 
 /** What a tool's api gives it: the clock, the conversation, and one commit over a stub tx. */
-function apiOver(doc: unknown, created: Created[], made = { highest: 0 }, parent?: unknown) {
+function apiOver(doc: unknown, created: Created[], made = { highest: 0 }, parent?: unknown, lifetime = 300) {
 	return {
 		now: () => 1_000_000,
 		conversationId: 1,
+		agent: async () => ({ model: { provider: "anthropic", modelId: "a" } }),
+		models: { getModel: () => ({ promptCache: { short: lifetime } }) },
 		commit: async (change: (tx: unknown) => Promise<unknown>) =>
 			change({
 				conversation: async () => ({ id: 1, parent }),
@@ -106,10 +105,10 @@ function heartbeatTick(tick: number) {
 	};
 }
 
-test("row 1: set is given the timers thing's cap, so a timer is armed", async () => {
+test("row 1: set reads the longest wait, so a timer is armed", async () => {
 	const doc: { timers: Record<string, unknown>; counted: boolean } = { timers: {}, counted: true };
 	const created: Created[] = [];
-	const answer = (await toolNamed(await partTools(30), "set").execute(
+	const answer = (await toolNamed(await partTools(), "set").execute(
 		{ seconds: 20, message: "the build is done" },
 		apiOver(doc, created),
 		{},
@@ -123,7 +122,7 @@ test("row 1: set is given the timers thing's cap, so a timer is armed", async ()
 });
 
 test("a timer's number is never given twice", async () => {
-	const set = toolNamed(await partTools(30), "set");
+	const set = toolNamed(await partTools(), "set");
 	const arm = async (
 		doc: { timers: Record<string, unknown>; counted?: boolean },
 		made: { highest: number },
@@ -160,16 +159,13 @@ test("the list says how often a heartbeat runs, for a person", async () => {
 	assert.equal(armedLine([], undefined), "Timers: none. No heartbeat");
 });
 
-test("row 1b: a wait past the thing's maxWaitMinutes is refused, by that name", async () => {
-	await assert.rejects(
-		async () =>
-			toolNamed(await partTools(30), "set").execute(
-				{ seconds: 30 * 60 + 1, message: "too long" },
-				apiOver({ timers: {} }, []),
-				{},
-			),
-		/maxWaitMinutes, which is 30 minutes here/,
-	);
+test("row 1b: a wait past what keeps the model's prompt cache is refused, and another model has another limit", async () => {
+	const set = toolNamed(await partTools(), "set");
+	const wait = (seconds: number, lifetime: number) =>
+		set.execute({ seconds, message: "wait" }, apiOver({ timers: {} }, [], undefined, undefined, lifetime), {});
+	await assert.rejects(() => wait(30 * 60 + 1, 300), /keeps this model's prompt cache, which is 30 minutes here/);
+	await assert.rejects(() => wait(54 * 60 + 1, 3600), /which is 54 minutes here/);
+	await wait(54 * 60, 3600);
 });
 
 test("row 2: a heartbeat's tick counts from the phase checkpoint it woke at", async () => {
@@ -290,7 +286,7 @@ test("row 6: the visible words are the pi CLI's (start, status, stop, no heartbe
 			abortTask: async () => undefined,
 		},
 	};
-	const tool = heartbeatTool(() => 30, () => harness as never);
+	const tool = heartbeatTool(() => harness as never);
 	const text = async (args: unknown) => {
 		const answer = (await tool.execute(args, apiOver({ timers: {} }, []) as never, {} as never)) as { output: Array<{ text: string }> };
 		return answer.output[0].text;
@@ -302,7 +298,7 @@ test("row 6: the visible words are the pi CLI's (start, status, stop, no heartbe
 	assert.equal((await text({ action: "start", interval_seconds: 300, message: "check" })).startsWith("Heartbeat #4 started — pinging every 300s. Message: \"check\"."), true);
 	assert.equal(await text({ action: "stop" }), "Heartbeat #3 stopped after 4 ticks.");
 	const quiet = { durable: { snapshot: async () => ({ timers: { "timer-1": held.timers["timer-1"] } }), abortTask: async () => undefined } };
-	const quietTool = heartbeatTool(() => 30, () => quiet as never);
+	const quietTool = heartbeatTool(() => quiet as never);
 	const quietAnswer = (await quietTool.execute({ action: "status" }, apiOver({ timers: {} }, []) as never, {} as never)) as {
 		output: Array<{ text: string }>;
 	};

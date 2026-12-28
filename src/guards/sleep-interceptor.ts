@@ -3,7 +3,7 @@
  *
  * Short sleeps (≤5s) are allowed — they're typically "wait for server to boot".
  * Longer sleeps get blocked with a message telling the agent to use `timer` instead — or, when the
- * sleep is longer than `maxBackgroundWait`, that no timer that long would be accepted either.
+ * sleep is longer than the longest wait, that no timer that long would be accepted either.
  *
  * Only blocks when sleep is the LAST (or only) command segment — a leading
  * `sleep 60 && curl something` is fine; a trailing `build && sleep 60` is not.
@@ -70,11 +70,11 @@ export function registerSleepInterceptor(pi: ExtensionAPI): void {
 
 		const header = `Blocked: \`sleep ${sleepSeconds}s\` blocks the chat — the user can't interact while waiting.`;
 		const footer = `Short sleeps (≤${SLEEP_THRESHOLD}s) are still allowed for things like waiting for a server to boot.`;
-		const cap = waitCap(ctx.cwd);
+		const cap = waitCap({ cwd: ctx.cwd, model: ctx.model });
 
 		if (sleepSeconds > cap.limit) {
-			// Name the bound that actually caps the wait: Node's limit makes raising the setting useless.
-			const raise = cap.nodeBound ? "" : ", or raise the setting if the long wait is intended";
+			// Raising the setting helps only where the setting is what caps the wait.
+			const raise = cap.bound === "setting" ? ", or raise the setting if the long wait is intended" : "";
 			return {
 				block: true,
 				reason:

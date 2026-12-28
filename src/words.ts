@@ -15,9 +15,6 @@ export function heartbeatText(id: number, tick: number, intervalSeconds: number,
 	return `💓 Heartbeat #${id} tick ${tick} (every ${intervalSeconds}s): ${message}`;
 }
 
-/** The longest a timer or a heartbeat interval may be, in minutes, where nobody set another. */
-export const DEFAULT_MAX_WAIT_MINUTES = 30;
-
 /** Below this a wake is on time: a resume after a restart is never this short. */
 export const LATE_AFTER_SECONDS = 5;
 

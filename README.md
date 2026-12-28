@@ -61,7 +61,7 @@ timer(seconds: 120, message: "Retry deploy check", id: "deploy-check-2")
 - wakes the agent once when the timer expires
 - supports multiple simultaneous timers
 - optional `id` for named cancellation; an `id` whose timer is still armed is refused, so no wait disappears unsaid
-- may not wait longer than `maxBackgroundWait` (default 30 minutes; see [Limits](#limits))
+- may not wait longer than what keeps the model's prompt cache, 30 minutes for most models (see [Limits](#limits))
 
 ### `cancel_timer`
 
@@ -84,7 +84,7 @@ heartbeat(action: "stop")
 - wakes the agent repeatedly with the provided message
 - only one heartbeat can be active at a time
 - starting a new heartbeat replaces the previous one
-- an interval may not be longer than `maxBackgroundWait` (see [Limits](#limits))
+- an interval may not be longer than that either
 
 ### `/cancel-timer`
 
@@ -181,9 +181,9 @@ Timer fires -> pi triggers a new agent turn
 
 ## Limits
 
-New timers and heartbeats are capped by `maxBackgroundWait`, which comes from `@cad0p/pi-background-work` and is set in `background-work.json` — the project's `.pi/` or the agent directory's (`~/.pi/agent/background-work.json` by default), in minutes. The default is **30**. The cap is the line between background work, which a session waits on, and scheduled work, which comes from outside, so a longer wait needs the setting raised. Whatever the setting, no wait is accepted beyond 2,147,483 s (~24.8 days): Node's timer limit, above which a delay fires after 1 ms instead.
+New timers and heartbeats are capped by `maxBackgroundWait` from `@cad0p/pi-background-work`, which [works it out per model](https://github.com/cad0p/pi-background-work#the-wait-follows-the-models-prompt-cache) from how long the provider keeps the prompt cache: **30 minutes** for a lifetime of 5 or 30 minutes, 54 minutes for one of an hour. The CLI, Pi Roam and bb use the same function. For a model whose lifetime pi doesn't know, the cap is `maxBackgroundWait` in `background-work.json` — the project's `.pi/` or the agent directory's (`~/.pi/agent/background-work.json` by default), in minutes, 30 when it isn't set. The cap is the line between background work, which a session waits on, and scheduled work, which comes from outside, so a longer wait belongs there. Whatever the cap, no wait is accepted beyond 2,147,483 s (~24.8 days): Node's timer limit, above which a delay fires after 1 ms instead.
 
-The policy is read on every call, so an edit applies without a restart. A file that is missing, unreadable or invalid falls back to the package's default, never to no limit. A wait equal to the cap is accepted; a longer one is refused with a tool error naming the limit and the setting. Work restored from a session's log is not re-checked, so a timer or heartbeat armed before the cap, or by an older version, still comes back.
+The policy is read on every call, so an edit applies without a restart. A file that is missing, unreadable or invalid falls back to the package's default, never to no limit. A wait equal to the cap is accepted; a longer one is refused with a tool error naming the limit and what sets it. Work restored from a session's log is not re-checked, so a timer or heartbeat armed before the cap, or by an older version, still comes back.
 
 - `timer`
   - range: **1 second – `maxBackgroundWait`** (1800 seconds by default), and never beyond 2,147,483 s (Node's timer limit), whatever the setting

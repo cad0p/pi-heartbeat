@@ -247,7 +247,10 @@ export function liveOwner(): PersistOwner {
 	return currentOwner();
 }
 
-export function activation(key: string = randomUUID(), options: { cwd?: string } = {}): Activation {
+export function activation(
+	key: string = randomUUID(),
+	options: { cwd?: string; model?: { promptCache?: { short?: number } } } = {},
+): Activation {
 	const handlers = new Map<string, Handler[]>();
 	const tools = new Map<string, ToolDef>();
 	const commands = new Map<string, CommandDef>();
@@ -274,6 +277,7 @@ export function activation(key: string = randomUUID(), options: { cwd?: string }
 	const ctx = {
 		// The tools read `maxBackgroundWait` from background-work.json under this directory.
 		cwd: options.cwd ?? DEFAULT_CWD,
+		model: options.model,
 		sessionManager: {
 			getSessionId: () => key,
 			getSessionFile: () => SESSION_FILES.get(key),

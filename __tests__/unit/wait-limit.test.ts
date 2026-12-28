@@ -197,4 +197,23 @@ describe("wait limit: maxBackgroundWait", () => {
 		expect(await refusal(act.startHeartbeat(2_147_483, "at Node's limit"))).toBeNull();
 		expect(listedWork(act.key)).toEqual(["timer:timer-1", "heartbeat:1"]);
 	});
+
+	it("(9) a model whose prompt-cache lifetime is known sets the cap, and the setting is not blamed", async () => {
+		vi.stubEnv("PI_CODING_AGENT_DIR", root);
+		vi.stubEnv("PI_CACHE_RETENTION", "");
+		mkdirSync(join(cwd, ".pi"));
+		writeFileSync(join(cwd, ".pi", "background-work.json"), JSON.stringify({ maxBackgroundWait: 120 }));
+		const act = activation(undefined, { cwd, model: { promptCache: { short: 3600 } } });
+		act.start("startup");
+
+		for (const message of [await refusal(act.setTimer(3600, "x")), await refusal(act.startHeartbeat(3600, "x"))]) {
+			expect(message).toMatch(/keeps this model's prompt cache, which is 54 minutes here/);
+			expect(message).not.toMatch(/background-work\.json|raise the setting/);
+		}
+		expect(await refusal(act.setTimer(54 * 60, "x"))).toBeNull();
+
+		const blocked = await act.toolCall("bash", { command: "sleep 3600" });
+		expect(blocked?.reason).toMatch(/54 minutes/);
+		expect(blocked?.reason).not.toContain("raise the setting");
+	});
 });

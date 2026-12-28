@@ -5,7 +5,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
 import type { TimerManager } from "../timer-manager.js";
-import { waitRefusal } from "../wait-limit.js";
+import { LONGEST_WAIT, waitRefusal } from "../wait-limit.js";
 
 export function registerHeartbeatTool(pi: ExtensionAPI, manager: TimerManager): void {
 	pi.registerTool({
@@ -17,14 +17,12 @@ export function registerHeartbeatTool(pi: ExtensionAPI, manager: TimerManager): 
 			"(deployment progress, CI pipeline, server health, process supervision). " +
 			"Only one heartbeat can be active at a time. Starting a new one stops the previous. " +
 			"Stop the heartbeat when the work you are monitoring is done; while it runs, your session counts as having pending background work. " +
-			"An interval may not be longer than `maxBackgroundWait` (background-work.json, default 30 minutes).",
+			`An interval may not be longer than ${LONGEST_WAIT}.`,
 		parameters: Type.Object({
 			action: Type.Union([Type.Literal("start"), Type.Literal("stop"), Type.Literal("status")]),
 			interval_seconds: Type.Optional(
 				Type.Number({
-					description:
-						"Interval between heartbeats in seconds (default: 60, min: 10). At most `maxBackgroundWait` " +
-						"from background-work.json (default 30 minutes)",
+					description: "Interval between heartbeats in seconds (default: 60, min: 10)",
 					minimum: 10,
 				}),
 			),
@@ -83,7 +81,7 @@ export function registerHeartbeatTool(pi: ExtensionAPI, manager: TimerManager): 
 
 		// action === "start"
 			const intervalSec = params.interval_seconds ?? 60;
-			const refusal = waitRefusal("heartbeat", intervalSec, ctx.cwd);
+			const refusal = waitRefusal("heartbeat", intervalSec, { cwd: ctx.cwd, model: ctx.model });
 			if (refusal !== undefined) {
 				throw new Error(refusal);
 			}

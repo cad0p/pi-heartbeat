@@ -8,6 +8,8 @@
 // THE TOOL ANSWERS AT ONCE and the agent goes idle: the wake arrives later as its
 // own turn, from the task (tasks.ts). That is the pi CLI's timer behaviour, and
 // the one a parked call would break.
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { ToolExecutionApi } from "@earendil-works/pi-durable";
 import { agentTool, type Context, described, int, invalid, obj, oneOf, opt, type Schema, str } from "@earendil-works/pi-roam/v1";
 import type { TaskId } from "@earendil-works/pi-roam/v1/worker";
@@ -16,6 +18,8 @@ import { cancelArmed } from "./armed.ts";
 import { changed } from "./changed.ts";
 import { TimersKind } from "./contract.ts";
 import { type ArmedHeartbeat, HeartbeatTask, TimersDoc, TimersMadeDoc, TimerTask, taskText } from "./tasks.ts";
+import { LONGEST_WAIT, waitRefusal } from "./wait-limit.ts";
+import { waitPlace } from "./wait-place.ts";
 import { CANCEL_TOOL, countedSoFar, nameTaken, timerNumber } from "./words.ts";
 
 /** Where the open harness comes from (the session's worker's registry): a tool
@@ -44,18 +48,8 @@ function idRefusal(id: string): string | undefined {
 	return "Refused: an id may not be empty, start or end with a space, or hold a control character.";
 }
 
-/** Why a wait is refused, in the pi CLI's words (wait-limit.ts): the cap is the
- * timers thing's maxWaitMinutes, said by that name so a person can find it. */
-function waitRefusal(kind: "timer" | "heartbeat", seconds: number, capMinutes: number): string | undefined {
-	const cap = capMinutes * 60;
-	if (seconds <= cap) return undefined;
-	const subject = kind === "timer" ? "A timer" : "A heartbeat interval";
-	return (
-		"Refused: " + seconds + "s is longer than the timers thing's maxWaitMinutes, which is " + capMinutes +
-		" minutes here. " + subject + " is background work, so it may not outlast that limit. Waits of " +
-		capMinutes + " minutes or less are accepted; raise the setting on the timers thing to wait longer."
-	);
-}
+/** Where Pi Roam's own unit binds the person's pi files. */
+const agentDir = join(homedir(), ".config", "pi");
 
 /** The text a tool answers with. No tool here declares a structured output: a code mode script would then get that
  * object and never these words, and in the pi CLI it gets the words. */
@@ -79,7 +73,7 @@ function inWords(ms: number): string {
 	return "in " + Math.round(seconds / 60) + " min";
 }
 
-export function setTool(cap: () => number, open: OpenTimers) {
+export function setTool(open: OpenTimers) {
 	return wordsTool({
 		name: agentTool(TimersKind.name, "set"),
 		description:
@@ -87,12 +81,12 @@ export function setTool(cap: () => number, open: OpenTimers) {
 			"When it fires you are woken with the message, as a turn of its own. " +
 			"Use this instead of waiting in bash (no sleep, no polling). Several timers may run at once, each named.",
 		parameters: obj({
-			seconds: described(int({ min: 1 }), "How long to wait, in seconds: at most the timers thing's maxWaitMinutes."),
+			seconds: described(int({ min: 1 }), "How long to wait, in seconds: at most " + LONGEST_WAIT + "."),
 			message: described(str({ min: 1 }), "What to tell the woken agent: what you are waiting for and what to do next."),
 			id: opt(described(str({ min: 1 }), "A name to cancel it by later; one is made when left out.")),
 		}),
 		execute: async ({ seconds, message, id }, api, context) => {
-			const refusal = waitRefusal("timer", seconds, cap());
+			const refusal = waitRefusal("timer", seconds, await waitPlace(api, context, agentDir));
 			if (refusal !== undefined) throw invalid("args", refusal);
 			if (id !== undefined) {
 				const why = idRefusal(id);
@@ -173,7 +167,7 @@ export function listTool(open: OpenTimers) {
 	});
 }
 
-export function heartbeatTool(cap: () => number, open: OpenTimers) {
+export function heartbeatTool(open: OpenTimers) {
 	return wordsTool({
 		name: agentTool(TimersKind.name, "heartbeat"),
 		description:
@@ -185,7 +179,7 @@ export function heartbeatTool(cap: () => number, open: OpenTimers) {
 			interval_seconds: opt(
 				described(
 					int({ min: 1 }),
-					"Seconds between pings (60 when left out, at least 10): at most the timers thing's maxWaitMinutes.",
+					"Seconds between pings (60 when left out, at least 10): at most " + LONGEST_WAIT + ".",
 				),
 			),
 			message: opt(described(str({ min: 1 }), "What each ping should say: what to check and what to do with it.")),
@@ -220,7 +214,7 @@ export function heartbeatTool(cap: () => number, open: OpenTimers) {
 			}
 			const intervalSeconds = interval_seconds ?? 60;
 			if (intervalSeconds < 10) throw invalid("args", "a heartbeat's interval is at least 10 s");
-			const refusal = waitRefusal("heartbeat", intervalSeconds, cap());
+			const refusal = waitRefusal("heartbeat", intervalSeconds, await waitPlace(api, context, agentDir));
 			if (refusal !== undefined) throw invalid("args", refusal);
 			const words = message ?? "Periodic status check";
 			if (running !== undefined) await harness.durable.abortTask(running.task as unknown as TaskId, context);

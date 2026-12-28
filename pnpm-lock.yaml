@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@cad0p/pi-background-work':
-        specifier: '>=0.0.1-20261028.1 <0.0.1'
-        version: 0.0.1-20261028.1(@earendil-works/pi-coding-agent@0.84.1(supports-color@7.2.0)(ws@8.23.2)(zod@4.4.3))
+        specifier: 0.0.2-20261224.0
+        version: 0.0.2-20261224.0(@earendil-works/pi-coding-agent@0.84.1(supports-color@7.2.0)(ws@8.23.2)(zod@4.4.3))
     devDependencies:
       '@earendil-works/chord':
         specifier: 1.11.0
@@ -105,10 +105,6 @@ packages:
 
   '@aws-sdk/client-bedrock-runtime@3.1048.0':
     resolution: {integrity: sha512-u+NT61JZEkRFtpL0CAw1N1dwxnaLgwVXQl/zjJxTGgLyS/jTIdg2SdoEoCTHxgDyCnqa1HEi9QOoE9/pYRNpOQ==}
-    engines: {node: '>=20.0.0'}
-
-  '@aws-sdk/client-bedrock-runtime@3.1095.0':
-    resolution: {integrity: sha512-DWcwoQdQPrQJxnG3hz1sG88EjfzGv3SReRy4mtAO+pZXtLX+trriTa20o+qcTmVzwqS43JXtX26ythOzErev9A==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-bedrock-runtime@3.1127.0':
@@ -304,8 +300,8 @@ packages:
   '@borewit/text-codec@0.2.2':
     resolution: {integrity: sha512-DDaRehssg1aNrH4+2hnj1B7vnUGEjU6OIlyRdkMd0aUdIUvKXrJfXsy8LVtXAy7DRvYVluWbMspsRhz2lcW0mQ==}
 
-  '@cad0p/pi-background-work@0.0.1-20261028.1':
-    resolution: {integrity: sha512-xu5W6lQ9q9ln4/FF6Xe84SSZMnj4nT6lX1PMuW9Wh4AEC2oTuaR99Ehkk9mxnk4kEvwxp1Xis4YyBOw+RO6w2w==}
+  '@cad0p/pi-background-work@0.0.2-20261224.0':
+    resolution: {integrity: sha512-Pp95s65d2A42JY+ZOlLgiKpiIF/X06dpwPyPx70gNB3Lwg5CvS9EE8TpxfFUFS4neDWoCRUJP84MEO83nbVMlg==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
       '@earendil-works/pi-coding-agent': '*'
@@ -2738,21 +2734,6 @@ snapshots:
       '@smithy/types': 4.16.1
       tslib: 2.8.1
 
-  '@aws-sdk/client-bedrock-runtime@3.1095.0':
-    dependencies:
-      '@aws-sdk/core': 3.977.1
-      '@aws-sdk/credential-provider-node': 3.972.72
-      '@aws-sdk/eventstream-handler-node': 3.972.30
-      '@aws-sdk/middleware-eventstream': 3.972.25
-      '@aws-sdk/middleware-websocket': 3.972.43
-      '@aws-sdk/token-providers': 3.1095.0
-      '@aws-sdk/types': 3.974.2
-      '@smithy/core': 3.30.0
-      '@smithy/fetch-http-handler': 5.6.11
-      '@smithy/node-http-handler': 4.9.11
-      '@smithy/types': 4.16.1
-      tslib: 2.8.1
-
   '@aws-sdk/client-bedrock-runtime@3.1127.0':
     dependencies:
       '@aws-sdk/core': 3.982.2
@@ -3131,7 +3112,7 @@ snapshots:
 
   '@borewit/text-codec@0.2.2': {}
 
-  '@cad0p/pi-background-work@0.0.1-20261028.1(@earendil-works/pi-coding-agent@0.84.1(supports-color@7.2.0)(ws@8.23.2)(zod@4.4.3))':
+  '@cad0p/pi-background-work@0.0.2-20261224.0(@earendil-works/pi-coding-agent@0.84.1(supports-color@7.2.0)(ws@8.23.2)(zod@4.4.3))':
     dependencies:
       '@earendil-works/pi-coding-agent': 0.84.1(supports-color@7.2.0)(ws@8.23.2)(zod@4.4.3)
 
@@ -3854,7 +3835,7 @@ snapshots:
   '@mariozechner/pi-ai@0.54.2(supports-color@7.2.0)(ws@8.23.2)(zod@4.4.3)':
     dependencies:
       '@anthropic-ai/sdk': 0.73.0(zod@4.4.3)
-      '@aws-sdk/client-bedrock-runtime': 3.1095.0
+      '@aws-sdk/client-bedrock-runtime': 3.1127.0
       '@google/genai': 1.52.0(supports-color@7.2.0)
       '@mistralai/mistralai': 1.10.0
       '@sinclair/typebox': 0.34.52
@@ -3877,7 +3858,7 @@ snapshots:
   '@mariozechner/pi-ai@0.73.1(@opentelemetry/api@1.9.0)(supports-color@7.2.0)(ws@8.23.2)(zod@4.4.3)':
     dependencies:
       '@anthropic-ai/sdk': 0.91.1(zod@4.4.3)
-      '@aws-sdk/client-bedrock-runtime': 3.1095.0
+      '@aws-sdk/client-bedrock-runtime': 3.1127.0
       '@google/genai': 1.52.0(supports-color@7.2.0)
       '@mistralai/mistralai': 2.5.0(@opentelemetry/api@1.9.0)
       chalk: 5.6.2
@@ -3953,7 +3934,7 @@ snapshots:
   '@mistralai/mistralai@2.5.0(@opentelemetry/api@1.9.0)':
     dependencies:
       '@opentelemetry/semantic-conventions': 1.43.0
-      ws: 8.21.1
+      ws: 8.23.2
       zod: 4.4.3
       zod-to-json-schema: 3.25.2(zod@4.4.3)
     optionalDependencies:
