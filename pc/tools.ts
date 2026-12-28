@@ -114,7 +114,7 @@ export function setTool(cap: () => number, open: OpenTimers) {
 					{ ownership: { kind: "conversation" }, conversationId: api.conversationId, background: true },
 				);
 				doc.timers[timer] = { dueAt, seconds, message, task: taskText(task) };
-				made.highest = Math.max(highest, timerNumber(timer));
+				made.highest = id === undefined ? highest + 1 : Math.max(highest, timerNumber(timer));
 				return { timer };
 			}, context);
 			changed();

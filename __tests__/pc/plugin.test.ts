@@ -146,9 +146,10 @@ test("a timer's number is never given twice", async () => {
 	const fork = { conversationId: 1, at: 5 };
 	assert.equal(await arm({ timers: {}, counted: true }, { highest: 4 }, undefined, fork), "timer-5", "a fork goes on counting");
 	assert.equal(await arm({ timers: {}, counted: true }, { highest: 0 }, undefined, fork), "timer-101", "a fork of an older chat");
-	assert.equal(await arm({ timers: {}, counted: true }, made, "timer-999999999"), "timer-999999999");
-	assert.equal(await arm({ timers: {}, counted: true }, made), "timer-1000000000");
-	assert.equal(await arm({ timers: {}, counted: true }, made), "timer-1000000001");
+	const long = "timer-" + "9".repeat(15);
+	assert.equal(await arm({ timers: {}, counted: true }, made, long), long);
+	assert.equal(await arm({ timers: {}, counted: true }, made), "timer-1000000000000000");
+	assert.equal(await arm({ timers: {}, counted: true }, made), "timer-1000000000000001");
 });
 
 test("the list says how often a heartbeat runs, for a person", async () => {

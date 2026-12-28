@@ -21,7 +21,7 @@ export const DEFAULT_MAX_WAIT_MINUTES = 30;
 /** Below this a wake is on time: a resume after a restart is never this short. */
 export const LATE_AFTER_SECONDS = 5;
 
-/** The number in the name a timer gets when nobody names it: `timer-7` -> 7, any other name -> 0. */
+/** The number in the name a timer gets when nobody names it: `timer-7` -> 7; any other name, or one too long to count on from, -> 0. */
 export function timerNumber(id: string): number {
 	const match = /^timer-(\d{1,15})$/.exec(id);
 	return match === null ? 0 : Number(match[1]);

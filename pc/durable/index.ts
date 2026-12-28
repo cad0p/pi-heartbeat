@@ -362,7 +362,7 @@ export default function factory(host: Host) {
             throw new Error("a timer [" + timer + "] is armed here already: cancel it first, or give another id");
           }
           // Kept before the commit's wait: two timers set in the same moment must not get one number.
-          chat0.highest = Math.max(highest, timerNumber(timer));
+          chat0.highest = wanted === undefined ? highest + 1 : Math.max(highest, timerNumber(timer));
           writeStore(storePath, store0);
           const dueAt = api.now() + seconds * 1000;
           // THE TASK IS CREATED FIRST, THEN THE RECORD: a crash between the two leaves

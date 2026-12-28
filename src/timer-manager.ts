@@ -497,7 +497,7 @@ export class TimerManager {
 				`Timer id is ${id.length} UTF-16 units long; at most ${MAX_LISTABLE_TIMER_ID_LENGTH} are allowed, so the background-work item "timer:<id>" fits its 256-unit budget. The tool's ${TIMER_ID_MAX_LENGTH} limit is counted by the schema library that compiles it, which is not the same as UTF-16 units, so an id can pass it and still be refused here.`,
 			);
 		}
-		const timerId = id ?? `timer-${entry.timerCounter + 1}`;
+		const timerId = id ?? `timer-${++entry.timerCounter}`;
 		entry.timerCounter = Math.max(entry.timerCounter, timerNumber(timerId));
 
 		// Cancel existing timer with same ID
