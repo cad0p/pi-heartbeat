@@ -33,12 +33,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { LONGEST_WAIT, waitRefusal } from "../wait-limit.ts";
 import { waitPlace } from "../wait-place.ts";
-import { CANCEL_TOOL, countedSoFar, heartbeatText, lateNote, nameTaken, timerCancelled, timerNumber, timerText } from "../words.ts";
+import { CANCEL_TOOL, countedSoFar, heartbeatText, lateNote, nameTaken, timerCancelled, timerNumber, timerText, TOOLS } from "../words.ts";
 
-/** What the tools are called beside `CANCEL_TOOL`: `timer` and `heartbeat` as in the pi CLI, which has no list. */
-export const TIMER_TOOL = "timer";
-export const LIST_TOOL = "list_timers";
-export const HEARTBEAT_TOOL = "heartbeat";
+const { timer: TIMER_TOOL, list: LIST_TOOL, heartbeat: HEARTBEAT_TOOL } = TOOLS;
 
 /** The journal entry a wake is committed as (src/threadsend.ts's, by its literal:
  *  a half carries no import of the daemon's own src tree). */

@@ -6,10 +6,11 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
 import type { TimerManager } from "../timer-manager.js";
 import { LONGEST_WAIT, waitRefusal } from "../wait-limit.js";
+import { TOOLS } from "../words.js";
 
 export function registerHeartbeatTool(pi: ExtensionAPI, manager: TimerManager): void {
 	pi.registerTool({
-		name: "heartbeat",
+		name: TOOLS.heartbeat,
 		label: "Heartbeat",
 		description:
 			"Start or stop a periodic heartbeat. When running, you get woken up every N seconds " +
