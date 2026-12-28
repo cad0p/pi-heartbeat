@@ -62,6 +62,8 @@ export interface Activation {
 	startHeartbeat(intervalSeconds: number, message: string): Promise<unknown>;
 	stopHeartbeat(): Promise<unknown>;
 	cancel(args: string): Promise<void>;
+	/** The agent's own cancel, where `cancel` is the person's command. */
+	cancelTool(id: string): Promise<unknown>;
 	toolSchema(name: string): TSchema;
 	/** Fire the `tool_call` guards as the runtime does; the last answer wins, as a block would. */
 	toolCall(toolName: string, input: Record<string, unknown>): Promise<ToolCallEventResult | undefined>;
@@ -307,6 +309,7 @@ export function activation(key: string = randomUUID(), options: { cwd?: string }
 		cancel: async (args) => {
 			await commands.get("cancel-timer")?.handler(args, ctx);
 		},
+		cancelTool: (id) => call("cancel_timer", { id }),
 		toolSchema: (name) => {
 			const tool = tools.get(name);
 			if (!tool) {

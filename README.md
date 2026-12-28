@@ -63,6 +63,14 @@ timer(seconds: 120, message: "Retry deploy check", id: "deploy-check-2")
 - optional `id` for named cancellation; an `id` whose timer is still armed is refused, so no wait disappears unsaid
 - may not wait longer than `maxBackgroundWait` (default 30 minutes; see [Limits](#limits))
 
+### `cancel_timer`
+
+The agent takes back a timer it set, for one: to set it anew under the same `id`. It answers like `/cancel-timer <id>`.
+
+```text
+cancel_timer(id: "deploy-check-2")
+```
+
 ### `heartbeat`
 
 Periodic wake-up every `N` seconds until stopped.
@@ -167,7 +175,7 @@ Timer fires -> pi triggers a new agent turn
 |---|---|---|
 | Chat blocked? | ✅ Yes | ❌ No |
 | User can interact? | ❌ No | ✅ Yes |
-| Cancellable? | Kill process | `/cancel-timer` |
+| Cancellable? | Kill process | `cancel_timer`, `/cancel-timer` |
 | Multiple waits? | Sequential | Concurrent |
 | Wake-up context? | Shell state only | Explicit message/context |
 

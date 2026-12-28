@@ -500,7 +500,7 @@ export class TimerManager {
 		const timerId = id ?? `timer-${++entry.timerCounter}`;
 		entry.timerCounter = Math.max(entry.timerCounter, timerNumber(timerId));
 		if (entry.timers.has(timerId)) {
-			throw new Error(nameTaken(timerId, { tool: false }));
+			throw new Error(nameTaken(timerId));
 		}
 
 		const createdAt = new Date().toISOString();

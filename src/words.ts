@@ -35,16 +35,19 @@ export function countedSoFar(kept: number | undefined, armed: readonly string[])
 	return Math.max(kept ?? 100, ...armed.map(timerNumber));
 }
 
-/**
- * Why a name is refused while a timer with it is armed: two waits under one name, and the first would vanish unsaid.
- * `tool` is whether the agent has a tool that cancels; in the CLI only the person can.
- */
-export function nameTaken(id: string, { tool }: { tool: boolean }): string {
-	const way = tool
-		? "cancel it first, or give another id"
-		: `give another id, or ask the user to cancel it with /cancel-timer ${id}`;
-	return `a timer [${id}] is armed here already: ${way}`;
+/** Why a name is refused while a timer with it is armed: two waits under one name, and the first would vanish unsaid. */
+export function nameTaken(id: string): string {
+	return `a timer [${id}] is armed here already: cancel it first, or give another id`;
 }
+
+/** The agent's own cancel. Its answer is /cancel-timer's: `timerCancelled`. */
+export const CANCEL_TOOL = {
+	name: "cancel_timer",
+	description:
+		"Cancels one armed timer by its id, so it never wakes you. Cancel it first to set it anew under the same id. " +
+		"A timer that already fired, or was cancelled, is not an error.",
+	id: "The timer's id, as the timer tool's answer gave it.",
+} as const;
 
 /** What bb adds to a wake that came due while the slice was not running. Empty when it is on time. */
 export function lateNote(lateSeconds: number): string {
