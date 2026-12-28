@@ -26,6 +26,7 @@ import {
 	type TimerState,
 	type TimerStateRecord,
 } from "./session-state.js";
+import { heartbeatText, timerNumber, timerText } from "./words.js";
 
 export interface ActiveTimer {
 	id: string;
@@ -496,7 +497,8 @@ export class TimerManager {
 				`Timer id is ${id.length} UTF-16 units long; at most ${MAX_LISTABLE_TIMER_ID_LENGTH} are allowed, so the background-work item "timer:<id>" fits its 256-unit budget. The tool's ${TIMER_ID_MAX_LENGTH} limit is counted by the schema library that compiles it, which is not the same as UTF-16 units, so an id can pass it and still be refused here.`,
 			);
 		}
-		const timerId = id ?? `timer-${++entry.timerCounter}`;
+		const timerId = id ?? `timer-${entry.timerCounter + 1}`;
+		entry.timerCounter = Math.max(entry.timerCounter, timerNumber(timerId));
 
 		// Cancel existing timer with same ID
 		this.cancelTimer(timerId);
@@ -619,7 +621,7 @@ export class TimerManager {
 		send(entry, {
 			message: {
 				customType: "heartbeat-timer",
-				content: `⏰ Timer [${timer.id}] fired (after ${timer.seconds}s): ${timer.message}`,
+				content: timerText(timer.id, timer.seconds, timer.message),
 				display: true,
 				details: {
 					type: "timer",
@@ -641,7 +643,7 @@ export class TimerManager {
 			heartbeatId: state.id,
 			message: {
 				customType: "heartbeat-ping",
-				content: `💓 Heartbeat #${state.id} tick ${state.tick} (every ${state.intervalSeconds}s): ${state.message}`,
+				content: heartbeatText(state.id, state.tick, state.intervalSeconds, state.message),
 				display: true,
 				details: {
 					type: "heartbeat",

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "pc.timers",
+  "version": "0.1.0",
+  "title": "Timers and heartbeats",
+  "description": "A timer that wakes the chat with its message, and a heartbeat that pings on an interval: the same two tools the pi CLI's pi-heartbeat gives the agent, kept through a restart of the Pi."
+}

@@ -14,6 +14,7 @@
 import { appendFileSync, closeSync, openSync, readSync, statSync } from "node:fs";
 import { isListableTimerId } from "./background-work.js";
 import { type PersistOwner, ownerAlive, sameOwner } from "./process-identity.js";
+import { timerNumber } from "./words.js";
 
 /** Custom entry type: never reaches the model, never participates in the context. */
 export const HEARTBEAT_STATE_ENTRY = "pi-heartbeat.state";
@@ -252,12 +253,6 @@ function parseRecord(data: unknown): TimerStateRecord | undefined {
 	}
 }
 
-/** The auto-id counter a restored id implies: `timer-7` -> 7, a user id -> 0. */
-function autoCounter(id: string): number {
-	const match = /^timer-(\d+)$/.exec(id);
-	return match === null ? 0 : Number(match[1]);
-}
-
 /**
  * Fold the session's entries in file order, every branch: `arm` sets an id, `cancel`/`fire` delete it, a
  * heartbeat start replaces the singleton, a stop deletes it only when its id and owner match it, and a
@@ -290,7 +285,7 @@ export function replaySessionState(entries: readonly ReplayableEntry[], options:
 		}
 		switch (record.op) {
 			case "arm":
-				timerCounter = Math.max(timerCounter, autoCounter(record.timer.id));
+				timerCounter = Math.max(timerCounter, timerNumber(record.timer.id));
 				armed.set(record.timer.id, { ...record.timer, owner: record.owner });
 				break;
 			case "cancel":
