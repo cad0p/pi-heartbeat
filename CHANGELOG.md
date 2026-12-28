@@ -17,6 +17,7 @@ All notable changes to this project will be documented in this file.
 - *(timer)* Armed work survives a crash, and an overdue timer wakes once (closes #7) ([#18](https://github.com/cad0p/pi-heartbeat/pull/18))
 - *(pc)* What is armed, in sight in Pi Roam (closes #35)
 - A timer name that is armed is refused in the CLI too (closes #37)
+- An agent in the CLI cancels its own timer (closes #39)
 
 ### 🐛 Bug Fixes
 
