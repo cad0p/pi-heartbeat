@@ -99,9 +99,12 @@ export function setTool(cap: () => number, open: OpenTimers) {
 			}
 			const dueAt = api.now() + seconds * 1000;
 			const made = await api.commit(async (tx) => {
+				const fork = (await tx.conversation(api.conversationId))?.parent !== undefined;
 				const doc = await tx.doc(TimersDoc, api.conversationId);
 				const made = await tx.doc(TimersMadeDoc, api.conversationId);
-				const highest = countedSoFar(doc.counted === true || made.highest > 0 ? made.highest : undefined, Object.keys(doc.timers));
+				// A fork that brought no number may come from a chat that didn't keep one: its transcript names old timers.
+				const counted = made.highest > 0 || (doc.counted === true && !fork);
+				const highest = countedSoFar(counted ? made.highest : undefined, Object.keys(doc.timers));
 				const timer = id ?? "timer-" + (highest + 1);
 				if (id !== undefined && doc.timers[timer] !== undefined)
 					throw invalid("args", "a timer [" + timer + "] is armed here already: cancel it first, or give another id");

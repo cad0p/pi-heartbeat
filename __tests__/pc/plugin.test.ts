@@ -58,12 +58,13 @@ function toolNamed(tools: readonly Tool[], short: string): Tool {
 type Created = { task: { definition: { name: string } }; input: unknown; options: unknown };
 
 /** What a tool's api gives it: the clock, the conversation, and one commit over a stub tx. */
-function apiOver(doc: unknown, created: Created[], made = { highest: 0 }) {
+function apiOver(doc: unknown, created: Created[], made = { highest: 0 }, parent?: unknown) {
 	return {
 		now: () => 1_000_000,
 		conversationId: 1,
 		commit: async (change: (tx: unknown) => Promise<unknown>) =>
 			change({
+				conversation: async () => ({ id: 1, parent }),
 				doc: async (kind: unknown) => (kind === TimersMadeDoc ? made : doc),
 				createTask: async (task: Created["task"], input: unknown, options: unknown) => {
 					created.push({ task, input, options });
@@ -123,8 +124,13 @@ test("row 1: set is given the timers thing's cap, so a timer is armed", async ()
 
 test("a timer's number is never given twice", async () => {
 	const set = toolNamed(await partTools(30), "set");
-	const arm = async (doc: { timers: Record<string, unknown>; counted?: boolean }, made: { highest: number }, id?: string) => {
-		const answer = (await set.execute({ seconds: 20, message: "m", id }, apiOver(doc, [], made), {})) as {
+	const arm = async (
+		doc: { timers: Record<string, unknown>; counted?: boolean },
+		made: { highest: number },
+		id?: string,
+		parent?: unknown,
+	) => {
+		const answer = (await set.execute({ seconds: 20, message: "m", id }, apiOver(doc, [], made, parent), {})) as {
 			output: Array<{ text: string }>;
 		};
 		return /\[(.*?)\]/.exec(answer.output[0].text)?.[1];
@@ -137,6 +143,12 @@ test("a timer's number is never given twice", async () => {
 	const older = { highest: 0 };
 	assert.equal(await arm({ timers: {} }, older), "timer-101", "a chat from before the count starts past its old names");
 	assert.equal(await arm({ timers: {} }, older), "timer-102");
+	const fork = { conversationId: 1, at: 5 };
+	assert.equal(await arm({ timers: {}, counted: true }, { highest: 4 }, undefined, fork), "timer-5", "a fork goes on counting");
+	assert.equal(await arm({ timers: {}, counted: true }, { highest: 0 }, undefined, fork), "timer-101", "a fork of an older chat");
+	assert.equal(await arm({ timers: {}, counted: true }, made, "timer-999999999"), "timer-999999999");
+	assert.equal(await arm({ timers: {}, counted: true }, made), "timer-1000000000");
+	assert.equal(await arm({ timers: {}, counted: true }, made), "timer-1000000001");
 });
 
 test("the list says how often a heartbeat runs, for a person", async () => {
@@ -296,18 +308,18 @@ test("row 6: the visible words are the pi CLI's (start, status, stop, no heartbe
 	assert.equal(quietAnswer.output[0].text, "No heartbeat active. Active timers: timer-1.");
 });
 
-/** A harness with one conversation, whose `abort` takes the record away as the real task's does. */
+/** A harness with one conversation. A task ends only as marked: what a cancel leaves in the document is its own doing. */
 function durableOver(doc: { timers: Record<string, unknown>; heartbeat?: unknown }) {
 	const stopped: string[] = [];
 	return {
 		stopped,
 		durable: {
 			snapshot: async () => doc,
+			commit: async (change: (tx: unknown) => Promise<unknown>) => change({ doc: async () => doc }),
 			abortTask: async (task: string) => {
 				stopped.push(task);
-				return "marked";
+				return "terminal";
 			},
-			waitForTask: async () => undefined,
 		} as never,
 	};
 }
@@ -330,14 +342,16 @@ test("the page is told what is armed, on the worker's clock", async () => {
 	assert.deepEqual(await listArmed(durableOver({ timers: {} }).durable, 1 as never, 5, {} as never), { now: 5, timers: [] });
 });
 
-test("a person's cancel stops the task that sleeps, and answers in the CLI's words", async () => {
+test("a person's cancel takes the record away, stops the task, and answers in the CLI's words", async () => {
 	const { cancelArmed } = await import("../../pc/armed.ts");
 	const press = async (kind: "timer" | "heartbeat" | "all", id = "") => {
-		const { durable, stopped } = durableOver(ARMED);
-		return [await cancelArmed(durable, 1 as never, { kind, id }, {} as never), stopped];
+		const doc = structuredClone(ARMED);
+		const { durable, stopped } = durableOver(doc);
+		const answer = await cancelArmed(durable, 1 as never, { kind, id }, {} as never);
+		return [answer, stopped, Object.keys(doc.timers), doc.heartbeat?.id];
 	};
-	assert.deepEqual(await press("timer", "deploy"), ["Timer [deploy] cancelled.", ["9"]]);
-	assert.deepEqual(await press("timer", "toString"), ["No timer with ID [toString] found.", []]);
-	assert.deepEqual(await press("heartbeat"), ["Heartbeat #3 stopped.", ["20"]]);
-	assert.deepEqual(await press("all"), ["All timers and heartbeats cancelled.", ["9", "20"]]);
+	assert.deepEqual(await press("timer", "deploy"), ["Timer [deploy] cancelled.", ["9"], [], 3]);
+	assert.deepEqual(await press("timer", "toString"), ["No timer with ID [toString] found.", [], ["deploy"], 3]);
+	assert.deepEqual(await press("heartbeat"), ["Heartbeat #3 stopped.", ["20"], ["deploy"], undefined]);
+	assert.deepEqual(await press("all"), ["All timers and heartbeats cancelled.", ["20", "9"], [], undefined]);
 });

@@ -177,16 +177,15 @@ function Timers({ conversation, reader, stopper, changes }: TimersProps) {
 	);
 }
 
-/** This page's clock, again each second while something counts down. */
+/** This page's clock, drawn again each second while something counts down. */
 function useNow(counting: boolean): number {
-	const [now, setNow] = useState(Date.now);
+	const [, tick] = useState(0);
 	useEffect(() => {
 		if (!counting) return;
-		setNow(Date.now());
-		const timer = setInterval(() => setNow(Date.now()), 1_000);
+		const timer = setInterval(() => tick((count) => count + 1), 1_000);
 		return () => clearInterval(timer);
 	}, [counting]);
-	return now;
+	return Date.now();
 }
 
 /** `/cancel-timer` in the message box's `/` list. The space after a pick closes the list, as Pi Roam's own does. */

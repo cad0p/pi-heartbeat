@@ -3,10 +3,11 @@ import type { Context } from "@earendil-works/pi-roam/v1";
 import type { conversationId } from "@earendil-works/pi-roam/v1/harness";
 import type { TaskId } from "@earendil-works/pi-roam/v1/worker";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import { changed } from "./changed.ts";
 import { type ArmedHeartbeat, TimersDoc } from "./tasks.ts";
 import { ALL_CANCELLED, heartbeatStopped, timerCancelled } from "./words.ts";
 
-type Durable = Pick<OpenHarness["durable"], "snapshot" | "abortTask" | "waitForTask">;
+type Durable = Pick<OpenHarness["durable"], "snapshot" | "abortTask" | "commit">;
 type Chat = ReturnType<typeof conversationId>;
 
 /** When a heartbeat pings next. One that has run since before `nextAt` was kept: the next whole interval, as the CLI has it. */
@@ -39,25 +40,36 @@ export async function cancelArmed(
 	{ kind, id }: { readonly kind: "timer" | "heartbeat" | "all"; readonly id: string },
 	context: Context,
 ): Promise<string> {
-	const doc = await durable.snapshot(TimersDoc, chat, context);
-	const { heartbeat } = doc ?? {};
-	const timers = doc?.timers ?? {};
-	const timer = Object.hasOwn(timers, id) ? timers[id] : undefined;
-	/** The task takes its own record away as it ends (its `abort`). */
-	const stop = async (task: string) => {
-		const taskId = task as unknown as TaskId;
-		await durable.abortTask(taskId, context);
-		await durable.waitForTask(taskId, context);
-	};
+	if ((await durable.snapshot(TimersDoc, chat, context)) === undefined) return answer(kind, id, undefined, false);
+	// The record goes first: without it a task that still wakes says nothing, and one that ended badly leaves none behind.
+	const { tasks, heartbeat, found } = await durable.commit(async (tx) => {
+		const doc = await tx.doc(TimersDoc, chat);
+		const tasks: string[] = [];
+		const stopped = kind === "timer" ? undefined : doc.heartbeat;
+		const heartbeat = stopped?.id;
+		if (stopped !== undefined) {
+			tasks.push(stopped.task);
+			delete doc.heartbeat;
+		}
+		const ids = kind === "all" ? Object.keys(doc.timers) : kind === "timer" && Object.hasOwn(doc.timers, id) ? [id] : [];
+		for (const each of ids) {
+			tasks.push(doc.timers[each].task);
+			delete doc.timers[each];
+		}
+		return { tasks, heartbeat, found: ids.length > 0 };
+	}, context);
+	changed();
+	await Promise.allSettled(tasks.map((task) => durable.abortTask(task as unknown as TaskId, context)));
+	return answer(kind, id, heartbeat, found);
+}
+
+function answer(kind: "timer" | "heartbeat" | "all", id: string, heartbeat: number | undefined, found: boolean): string {
 	switch (kind) {
 		case "all":
-			await Promise.all([...Object.values(timers), ...(heartbeat ? [heartbeat] : [])].map(({ task }) => stop(task)));
 			return ALL_CANCELLED.text;
 		case "heartbeat":
-			if (heartbeat) await stop(heartbeat.task);
-			return heartbeatStopped(heartbeat?.id).text;
+			return heartbeatStopped(heartbeat).text;
 		case "timer":
-			if (timer) await stop(timer.task);
-			return timerCancelled(id, timer !== undefined).text;
+			return timerCancelled(id, found).text;
 	}
 }

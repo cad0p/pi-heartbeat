@@ -23,13 +23,13 @@ export const LATE_AFTER_SECONDS = 5;
 
 /** The number in the name a timer gets when nobody names it: `timer-7` -> 7, any other name -> 0. */
 export function timerNumber(id: string): number {
-	const match = /^timer-(\d{1,9})$/.exec(id);
+	const match = /^timer-(\d{1,15})$/.exec(id);
 	return match === null ? 0 : Number(match[1]);
 }
 
 /**
- * The highest `timer-N` a chat of Pi Roam or bb has had. `kept` is the number it kept; a chat from before one was kept
- * gave the lowest free number each time, so its past names are far below 100.
+ * The highest `timer-N` a chat of Pi Roam or bb has had. `kept` is the number it kept. Undefined where names from
+ * before may not be in it: those chats gave the lowest free number each time, so such names are far below 100.
  */
 export function countedSoFar(kept: number | undefined, armed: readonly string[]): number {
 	return Math.max(kept ?? 100, ...armed.map(timerNumber));

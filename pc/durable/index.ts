@@ -361,6 +361,9 @@ export default function factory(host: Host) {
           if (wanted !== undefined && chat0.timers[timer] !== undefined) {
             throw new Error("a timer [" + timer + "] is armed here already: cancel it first, or give another id");
           }
+          // Kept before the commit's wait: two timers set in the same moment must not get one number.
+          chat0.highest = Math.max(highest, timerNumber(timer));
+          writeStore(storePath, store0);
           const dueAt = api.now() + seconds * 1000;
           // THE TASK IS CREATED FIRST, THEN THE RECORD: a crash between the two leaves
           // a task that still wakes (the record's absence is not a cancellation), never
@@ -373,7 +376,6 @@ export default function factory(host: Host) {
           const store = readStore(storePath);
           const chat = chatOf(store, String(api.conversationId));
           chat.timers[timer] = { dueAt, seconds, message, task: String(taskId) };
-          chat.highest = Math.max(highest, chat.highest ?? 0, timerNumber(timer));
           writeStore(storePath, store);
           return (
             "Timer [" + timer + "] set for " + String(seconds) + "s. " +
