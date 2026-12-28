@@ -19,6 +19,7 @@ All notable changes to this project will be documented in this file.
 - A timer name that is armed is refused in the CLI too (closes #37)
 - An agent in the CLI cancels its own timer (closes #39)
 - The longest wait follows the model's prompt cache, in the CLI, Pi Roam and bb (closes #41)
+- *(pc)* The timer tools have the CLI's names in Pi Roam (closes #42)
 
 ### 🐛 Bug Fixes
 
