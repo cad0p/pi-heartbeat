@@ -5,6 +5,9 @@
  * No imports: this file also runs in a browser, in a Durable task and in a folder without node_modules.
  */
 
+/** What the tools are called, beside `CANCEL_TOOL`. The CLI has no list: the footer shows a person what is armed. */
+export const TOOLS = { timer: "timer", heartbeat: "heartbeat", list: "list_timers" } as const;
+
 /** A timer's wake. */
 export function timerText(id: string, seconds: number, message: string): string {
 	return `⏰ Timer [${id}] fired (after ${seconds}s): ${message}`;

@@ -46,9 +46,9 @@ async function partTools(): Promise<readonly Tool[]> {
 	return part.tools;
 }
 
-function toolNamed(tools: readonly Tool[], short: string): Tool {
-	const found = tools.find((tool) => tool.name === "pc__timers__timers__" + short);
-	assert.ok(found !== undefined, "the part gives the " + short + " tool");
+function toolNamed(tools: readonly Tool[], name: string): Tool {
+	const found = tools.find((tool) => tool.name === name);
+	assert.ok(found !== undefined, "the part gives the " + name + " tool");
 	return found;
 }
 
@@ -108,7 +108,7 @@ function heartbeatTick(tick: number) {
 test("row 1: set reads the longest wait, so a timer is armed", async () => {
 	const doc: { timers: Record<string, unknown>; counted: boolean } = { timers: {}, counted: true };
 	const created: Created[] = [];
-	const answer = (await toolNamed(await partTools(), "set").execute(
+	const answer = (await toolNamed(await partTools(), "timer").execute(
 		{ seconds: 20, message: "the build is done" },
 		apiOver(doc, created),
 		{},
@@ -122,7 +122,7 @@ test("row 1: set reads the longest wait, so a timer is armed", async () => {
 });
 
 test("a timer's number is never given twice", async () => {
-	const set = toolNamed(await partTools(), "set");
+	const set = toolNamed(await partTools(), "timer");
 	const arm = async (
 		doc: { timers: Record<string, unknown>; counted?: boolean },
 		made: { highest: number },
@@ -160,7 +160,7 @@ test("the list says how often a heartbeat runs, for a person", async () => {
 });
 
 test("row 1b: a wait past what keeps the model's prompt cache is refused, and another model has another limit", async () => {
-	const set = toolNamed(await partTools(), "set");
+	const set = toolNamed(await partTools(), "timer");
 	const wait = (seconds: number, lifetime: number) =>
 		set.execute({ seconds, message: "wait" }, apiOver({ timers: {} }, [], undefined, undefined, lifetime), {});
 	await assert.rejects(() => wait(30 * 60 + 1, 300), /keeps this model's prompt cache, which is 30 minutes here/);
@@ -288,7 +288,7 @@ test("row 6: the visible words are the pi CLI's (start, status, stop, no heartbe
 	};
 	const tool = heartbeatTool(() => harness as never);
 	const text = async (args: unknown) => {
-		const answer = (await tool.execute(args, apiOver({ timers: {} }, []) as never, {} as never)) as { output: Array<{ text: string }> };
+		const answer = (await tool.execute(args as never, apiOver({ timers: {} }, []) as never, {} as never)) as { output: Array<{ text: string }> };
 		return answer.output[0].text;
 	};
 	assert.equal(

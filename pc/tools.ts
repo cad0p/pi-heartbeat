@@ -1,5 +1,9 @@
-// The agent's tools (the pi CLI's pi-heartbeat, ported): set, cancel, list and
-// heartbeat, given by the timers thing the session's agents hold.
+// The agent's tools (the pi CLI's pi-heartbeat, ported): timer, heartbeat, cancel_timer
+// and list_timers, given by the timers thing the session's agents hold.
+//
+// DIRECT, so they keep these names: a tool behind code mode has to carry its kind's name
+// (pc__timers__timers__set). A script calls them by the same names. Where another plugin has
+// one of them already, Pi Roam leaves ours out and logs which plugin that is.
 //
 // EVERY WRITE IS ONE COMMIT: the conversation's document (what is armed) and the
 // task that owns the sleep go in together, so list cannot say a timer is armed
@@ -11,16 +15,15 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ToolExecutionApi } from "@earendil-works/pi-durable";
-import { agentTool, type Context, described, int, invalid, obj, oneOf, opt, type Schema, str } from "@earendil-works/pi-roam/v1";
+import { type Context, described, int, invalid, obj, oneOf, opt, type Schema, str } from "@earendil-works/pi-roam/v1";
 import type { TaskId } from "@earendil-works/pi-roam/v1/worker";
-import { defineTool, type HarnessTool, type OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import { defineTool, type OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { cancelArmed } from "./armed.ts";
 import { changed } from "./changed.ts";
-import { TimersKind } from "./contract.ts";
 import { type ArmedHeartbeat, HeartbeatTask, TimersDoc, TimersMadeDoc, TimerTask, taskText } from "./tasks.ts";
 import { LONGEST_WAIT, waitRefusal } from "./wait-limit.ts";
 import { waitPlace } from "./wait-place.ts";
-import { CANCEL_TOOL, countedSoFar, nameTaken, timerNumber } from "./words.ts";
+import { CANCEL_TOOL, countedSoFar, nameTaken, timerNumber, TOOLS } from "./words.ts";
 
 /** Where the open harness comes from (the session's worker's registry): a tool
  * needs it to read what is armed and to abort the task that owns a sleep. */
@@ -57,15 +60,6 @@ function saying(text: string) {
 	return { output: [{ type: "text" as const, text }] };
 }
 
-/** `defineTool` for a tool that answers in words alone: its own types ask every tool for a structured output or `direct`. */
-const wordsTool = defineTool as unknown as <T>(tool: {
-	readonly name: string;
-	readonly description: string;
-	readonly parameters: Schema<T>;
-	readonly replay?: "safe";
-	execute(args: T, api: ToolExecutionApi, context: Context): Promise<ReturnType<typeof saying>>;
-}) => HarnessTool;
-
 /** When a moment is, counted from now, the way the pi CLI says it: "in 42s", "in 3 min". */
 function inWords(ms: number): string {
 	const seconds = Math.max(0, Math.round(ms / 1000));
@@ -74,8 +68,9 @@ function inWords(ms: number): string {
 }
 
 export function setTool(open: OpenTimers) {
-	return wordsTool({
-		name: agentTool(TimersKind.name, "set"),
+	return defineTool({
+		name: TOOLS.timer,
+		direct: true,
 		description:
 			"Sets a non-blocking timer. Answers at once — you go idle and the person can chat while you wait. " +
 			"When it fires you are woken with the message, as a turn of its own. " +
@@ -124,8 +119,9 @@ export function setTool(open: OpenTimers) {
 }
 
 export function cancelTool(open: OpenTimers) {
-	return wordsTool({
-		name: agentTool(TimersKind.name, "cancel"),
+	return defineTool({
+		name: CANCEL_TOOL.name,
+		direct: true,
 		description: CANCEL_TOOL.description,
 		parameters: obj({ id: described(str({ min: 1 }), CANCEL_TOOL.id) }),
 		execute: async ({ id }, api, context) => {
@@ -137,8 +133,9 @@ export function cancelTool(open: OpenTimers) {
 }
 
 export function listTool(open: OpenTimers) {
-	return wordsTool({
-		name: agentTool(TimersKind.name, "list"),
+	return defineTool({
+		name: TOOLS.list,
+		direct: true,
 		description:
 			"Lists what is armed in this chat: every timer with its id and how long until it fires, and the heartbeat " +
 			"if one runs, with its interval and how many ticks it has made.",
@@ -168,8 +165,9 @@ export function listTool(open: OpenTimers) {
 }
 
 export function heartbeatTool(open: OpenTimers) {
-	return wordsTool({
-		name: agentTool(TimersKind.name, "heartbeat"),
+	return defineTool({
+		name: TOOLS.heartbeat,
+		direct: true,
 		description:
 			"Starts, stops or reads a periodic heartbeat: every interval you are woken with the message, so you can check " +
 			"a long job. Answers at once — you go idle between pings. Only one heartbeat runs in a chat; starting one stops " +

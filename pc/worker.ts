@@ -36,13 +36,7 @@ import { cancelTool, heartbeatTool, listTool, type OpenTimers, setTool } from ".
  */
 export function timersPart(things: readonly HeldThing<typeof TimersKind>[], harness: OpenTimers) {
 	if (things.length === 0) return {};
-	return {
-		// The namespace's one line: without it the tools are given no namespace in code mode.
-		description:
-			"Timers and heartbeats: set a timer that wakes you with its message, cancel or list what is armed, and run " +
-			"a heartbeat that pings on an interval.",
-		tools: [setTool(harness), cancelTool(harness), listTool(harness), heartbeatTool(harness)],
-	};
+	return { tools: [setTool(harness), cancelTool(harness), listTool(harness), heartbeatTool(harness)] };
 }
 
 export default defineFacet((host, self) => {

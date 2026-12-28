@@ -6,10 +6,11 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
 import { TIMER_ID_MAX_LENGTH, TIMER_ID_PATTERN, type TimerManager } from "../timer-manager.js";
 import { LONGEST_WAIT, waitRefusal } from "../wait-limit.js";
+import { TOOLS } from "../words.js";
 
 export function registerTimerTool(pi: ExtensionAPI, manager: TimerManager): void {
 	pi.registerTool({
-		name: "timer",
+		name: TOOLS.timer,
 		label: "Timer",
 		description:
 			"Set a non-blocking timer. Returns immediately — you go idle and the user can chat. " +
