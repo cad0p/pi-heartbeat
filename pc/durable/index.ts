@@ -1,4 +1,4 @@
-// Timers and a heartbeat, in bb: the same two tools the pi CLI's pi-heartbeat gives
+// Timers and a heartbeat, in bb: the same tools the pi CLI's pi-heartbeat gives
 // the agent, with the same words, the same 30-minute cap and the same behaviour
 // through a restart — for the agent service behind bb (main's ruling 2026-12-23,
 // lane bb-timers).
@@ -33,9 +33,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { CANCEL_TOOL, countedSoFar, DEFAULT_MAX_WAIT_MINUTES, heartbeatText, lateNote, nameTaken, timerCancelled, timerNumber, timerText } from "../words.ts";
 
-/** What the four tools are called: the pi CLI's own two names (`timer`,
- *  `heartbeat`), and Pi Roam's two management tools, so one request is the same
- *  request in both apps. */
+/** What the tools are called beside `CANCEL_TOOL`: `timer` and `heartbeat` as in the pi CLI, which has no list. */
 export const TIMER_TOOL = "timer";
 export const LIST_TOOL = "list_timers";
 export const HEARTBEAT_TOOL = "heartbeat";

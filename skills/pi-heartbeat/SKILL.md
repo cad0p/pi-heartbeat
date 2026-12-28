@@ -10,7 +10,7 @@ description: >-
 
 # Heartbeat & Timer Tools
 
-2 tools for non-blocking waiting. Stop using `sleep` — it blocks the chat.
+Tools for non-blocking waiting. Stop using `sleep` — it blocks the chat.
 
 ## Tools
 
@@ -18,6 +18,7 @@ description: >-
 |------|---------|
 | `timer` | One-shot "wake me up in N seconds" with a context message |
 | `heartbeat` | Periodic "ping me every N seconds" (start/stop/status) |
+| `cancel_timer` | Take back a timer by its id, for one to set it anew |
 
 ## When to Use
 
