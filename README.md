@@ -186,11 +186,11 @@ New timers and heartbeats are capped by `maxBackgroundWait` from `@cad0p/pi-back
 The policy is read on every call, so an edit applies without a restart. A file that is missing, unreadable or invalid falls back to the package's default, never to no limit. A wait equal to the cap is accepted; a longer one is refused with a tool error naming the limit and what sets it. Work restored from a session's log is not re-checked, so a timer or heartbeat armed before the cap, or by an older version, still comes back.
 
 - `timer`
-  - range: **1 second – `maxBackgroundWait`** (1800 seconds by default), and never beyond 2,147,483 s (Node's timer limit), whatever the setting
+  - range: **1 second – the cap** (1800 seconds for most models)
   - supports multiple simultaneous timers
   - optional named `id` for cancellation
 - `heartbeat`
-  - interval: **10 seconds – `maxBackgroundWait`**, and never beyond 2,147,483 s (Node's timer limit), whatever the setting
+  - interval: **10 seconds – the cap**
   - only one active heartbeat at a time
 
 ## Sleep Interceptor
@@ -200,7 +200,7 @@ This package also intercepts `sleep` in bash and blocks it only when `sleep` is 
 - `sleep 60` → **blocked** (only command)
 - `npm run build && sleep 60` → **blocked** (`sleep` is last)
 - `sleep 5 && npm start` → **allowed** (`sleep` is a startup delay before real work)
-- `sleep 3600` → **blocked** with the default 30-minute cap, and the message says the wait is over `maxBackgroundWait`, so `timer` would refuse it too
+- `sleep 3600` → **blocked** with the default 30-minute cap, and the message says the wait is over that cap, so `timer` would refuse it too
 
 Disable interception with:
 
