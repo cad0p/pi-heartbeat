@@ -60,7 +60,7 @@ timer(seconds: 120, message: "Retry deploy check", id: "deploy-check-2")
 - returns immediately (non-blocking)
 - wakes the agent once when the timer expires
 - supports multiple simultaneous timers
-- optional `id` for named cancellation
+- optional `id` for named cancellation; an `id` whose timer is still armed is refused, so no wait disappears unsaid
 - may not wait longer than `maxBackgroundWait` (default 30 minutes; see [Limits](#limits))
 
 ### `heartbeat`

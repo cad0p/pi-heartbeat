@@ -32,7 +32,9 @@ export function registerTimerTool(pi: ExtensionAPI, manager: TimerManager): void
 			}),
 			id: Type.Optional(
 				Type.String({
-					description: "Optional timer ID for cancellation. Auto-generated if omitted.",
+					description:
+						"Optional timer ID for cancellation. Auto-generated if omitted. " +
+						"Refused while a timer with this ID is armed.",
 					maxLength: TIMER_ID_MAX_LENGTH,
 					pattern: TIMER_ID_PATTERN,
 				}),

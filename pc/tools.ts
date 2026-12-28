@@ -15,7 +15,7 @@ import { defineTool, type HarnessTool, type OpenHarness } from "@earendil-works/
 import { changed } from "./changed.ts";
 import { TimersKind } from "./contract.ts";
 import { type ArmedHeartbeat, HeartbeatTask, TimersDoc, TimersMadeDoc, TimerTask, taskText } from "./tasks.ts";
-import { countedSoFar, timerNumber } from "./words.ts";
+import { countedSoFar, nameTaken, timerNumber } from "./words.ts";
 
 /** Where the open harness comes from (the session's worker's registry): a tool
  * needs it to read what is armed and to abort the task that owns a sleep. */
@@ -107,7 +107,7 @@ export function setTool(cap: () => number, open: OpenTimers) {
 				const highest = countedSoFar(counted ? made.highest : undefined, Object.keys(doc.timers));
 				const timer = id ?? "timer-" + (highest + 1);
 				if (id !== undefined && doc.timers[timer] !== undefined)
-					throw invalid("args", "a timer [" + timer + "] is armed here already: cancel it first, or give another id");
+					throw invalid("args", nameTaken(timer, { tool: true }));
 				const task = await tx.createTask(
 					TimerTask,
 					{ timer, seconds, message, dueAt },

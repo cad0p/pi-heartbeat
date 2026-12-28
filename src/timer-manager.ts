@@ -26,7 +26,7 @@ import {
 	type TimerState,
 	type TimerStateRecord,
 } from "./session-state.js";
-import { heartbeatText, timerNumber, timerText } from "./words.js";
+import { heartbeatText, nameTaken, timerNumber, timerText } from "./words.js";
 
 export interface ActiveTimer {
 	id: string;
@@ -499,9 +499,9 @@ export class TimerManager {
 		}
 		const timerId = id ?? `timer-${++entry.timerCounter}`;
 		entry.timerCounter = Math.max(entry.timerCounter, timerNumber(timerId));
-
-		// Cancel existing timer with same ID
-		this.cancelTimer(timerId);
+		if (entry.timers.has(timerId)) {
+			throw new Error(nameTaken(timerId, { tool: false }));
+		}
 
 		const createdAt = new Date().toISOString();
 		const dueAt = Date.parse(createdAt) + seconds * 1000;

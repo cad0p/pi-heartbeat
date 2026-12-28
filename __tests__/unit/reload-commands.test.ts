@@ -42,7 +42,7 @@ describe("reload survival: commands and ids after adoption", () => {
 		expect(before.sendMessage).not.toHaveBeenCalled();
 	});
 
-	it("(15) a user-supplied id equal to an adopted id replaces it", async () => {
+	it("(15) a user-supplied id equal to an adopted id is refused, and the adopted timer goes on", async () => {
 		const before = activation();
 		before.start("startup");
 		await before.setTimer(60, "a", "job");
@@ -50,9 +50,9 @@ describe("reload survival: commands and ids after adoption", () => {
 
 		const after = activation(before.key);
 		after.start("reload");
-		await after.setTimer(30, "b", "job");
+		await expect(after.setTimer(30, "b", "job")).rejects.toThrow("a timer [job] is armed here already");
 		vi.advanceTimersByTime(60_000);
 
-		expect(sentContents(after)).toEqual([expect.stringContaining("Timer [job] fired (after 30s): b")]);
+		expect(sentContents(after)).toEqual([expect.stringContaining("Timer [job] fired (after 60s): a")]);
 	});
 });
