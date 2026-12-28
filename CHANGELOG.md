@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
 - Report armed timers and the heartbeat as background work (closes #11) ([#12](https://github.com/cad0p/pi-heartbeat/pull/12))
 - Describe armed timers and the heartbeat in the background-work footer (closes #13) ([#14](https://github.com/cad0p/pi-heartbeat/pull/14))
 - *(timer)* Armed work survives a crash, and an overdue timer wakes once (closes #7) ([#18](https://github.com/cad0p/pi-heartbeat/pull/18))
+- *(pc)* What is armed, in sight in Pi Roam (closes #35)
 
 ### 🐛 Bug Fixes
 
