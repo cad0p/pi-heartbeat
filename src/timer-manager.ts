@@ -26,6 +26,7 @@ import {
 	type TimerState,
 	type TimerStateRecord,
 } from "./session-state.js";
+import { heartbeatText, timerNumber, timerText } from "./words.js";
 
 export interface ActiveTimer {
 	id: string;
@@ -497,6 +498,7 @@ export class TimerManager {
 			);
 		}
 		const timerId = id ?? `timer-${++entry.timerCounter}`;
+		entry.timerCounter = Math.max(entry.timerCounter, timerNumber(timerId));
 
 		// Cancel existing timer with same ID
 		this.cancelTimer(timerId);
@@ -619,7 +621,7 @@ export class TimerManager {
 		send(entry, {
 			message: {
 				customType: "heartbeat-timer",
-				content: `⏰ Timer [${timer.id}] fired (after ${timer.seconds}s): ${timer.message}`,
+				content: timerText(timer.id, timer.seconds, timer.message),
 				display: true,
 				details: {
 					type: "timer",
@@ -641,7 +643,7 @@ export class TimerManager {
 			heartbeatId: state.id,
 			message: {
 				customType: "heartbeat-ping",
-				content: `💓 Heartbeat #${state.id} tick ${state.tick} (every ${state.intervalSeconds}s): ${state.message}`,
+				content: heartbeatText(state.id, state.tick, state.intervalSeconds, state.message),
 				display: true,
 				details: {
 					type: "heartbeat",
