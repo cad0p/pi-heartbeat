@@ -53,7 +53,7 @@ describe("TimerManager", () => {
 		it("refuses an ID that is armed, and the armed timer goes on", () => {
 			manager.setTimer(10, "old", "build-check");
 			expect(() => manager.setTimer(20, "new", "build-check")).toThrow(
-				"a timer [build-check] is armed here already: give another id, or ask the user to cancel it with /cancel-timer build-check",
+				"a timer [build-check] is armed here already: cancel it first, or give another id",
 			);
 
 			vi.advanceTimersByTime(20_000);

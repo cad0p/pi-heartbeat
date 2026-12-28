@@ -1,4 +1,4 @@
-// Timers and a heartbeat, in bb: the same two tools the pi CLI's pi-heartbeat gives
+// Timers and a heartbeat, in bb: the same tools the pi CLI's pi-heartbeat gives
 // the agent, with the same words, the same 30-minute cap and the same behaviour
 // through a restart — for the agent service behind bb (main's ruling 2026-12-23,
 // lane bb-timers).
@@ -31,13 +31,10 @@
 // starting the chat again.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
-import { countedSoFar, DEFAULT_MAX_WAIT_MINUTES, heartbeatText, lateNote, nameTaken, timerNumber, timerText } from "../words.ts";
+import { CANCEL_TOOL, countedSoFar, DEFAULT_MAX_WAIT_MINUTES, heartbeatText, lateNote, nameTaken, timerCancelled, timerNumber, timerText } from "../words.ts";
 
-/** What the four tools are called: the pi CLI's own two names (`timer`,
- *  `heartbeat`), and Pi Roam's two management tools, so one request is the same
- *  request in both apps. */
+/** What the tools are called beside `CANCEL_TOOL`: `timer` and `heartbeat` as in the pi CLI, which has no list. */
 export const TIMER_TOOL = "timer";
-export const CANCEL_TOOL = "cancel_timer";
 export const LIST_TOOL = "list_timers";
 export const HEARTBEAT_TOOL = "heartbeat";
 
@@ -359,7 +356,7 @@ export default function factory(host: Host) {
           const highest = countedSoFar(chat0.highest, Object.keys(chat0.timers));
           const timer = wanted ?? "timer-" + String(highest + 1);
           if (wanted !== undefined && chat0.timers[timer] !== undefined) {
-            throw new Error(nameTaken(timer, { tool: true }));
+            throw new Error(nameTaken(timer));
           }
           // Kept before the commit's wait: two timers set in the same moment must not get one number.
           chat0.highest = wanted === undefined ? highest + 1 : Math.max(highest, timerNumber(timer));
@@ -385,23 +382,23 @@ export default function factory(host: Host) {
         },
       ),
       tool(
-        CANCEL_TOOL,
-        "Cancel one armed timer by its id, so it never wakes you. Answers whether it was armed; a timer that already fired, or was cancelled, is not an error.",
-        { id: { type: "string", description: "The timer's id: from timer's answer or from list_timers." } },
+        CANCEL_TOOL.name,
+        CANCEL_TOOL.description,
+        { id: { type: "string", description: CANCEL_TOOL.id } },
         async (args, api) => {
           const id = String(args.id ?? "");
           if (id === "") throw new Error("id must name the timer to cancel");
           const store = readStore(storePath);
           const chat = chatOf(store, String(api.conversationId));
           const armed = chat.timers[id];
-          if (armed === undefined) return "No timer [" + id + "] is armed here (nothing was cancelled).";
+          if (armed === undefined) return timerCancelled(id, false).text;
           // THE CANCEL IS WRITTEN BEFORE THE ANSWER: the task may be asleep and will
-          // read this file when it wakes, which is what makes "it will not wake you"
-          // true without an abort the half cannot reach.
+          // read this file when it wakes, which is what makes the cancel true without an
+          // abort the half cannot reach.
           store.cancelled[armed.task] = Date.now();
           delete chat.timers[id];
           writeStore(storePath, store);
-          return "Timer [" + id + "] cancelled: it will not wake you.";
+          return timerCancelled(id, true).text;
         },
       ),
       tool(

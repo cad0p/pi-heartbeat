@@ -55,4 +55,17 @@ describe("reload survival: commands and ids after adoption", () => {
 
 		expect(sentContents(after)).toEqual([expect.stringContaining("Timer [job] fired (after 60s): a")]);
 	});
+
+	it("(16) the agent moves its timer with cancel_timer, and a fired timer frees its name", async () => {
+		const chat = activation();
+		chat.start("startup");
+		await chat.setTimer(60, "a", "job");
+		expect(await chat.cancelTool("job")).toMatchObject({ content: [{ text: "Timer [job] cancelled." }] });
+		await chat.setTimer(30, "b", "job");
+		vi.advanceTimersByTime(60_000);
+		expect(sentContents(chat)).toEqual([expect.stringContaining("Timer [job] fired (after 30s): b")]);
+
+		await chat.setTimer(30, "c", "job");
+		expect(await chat.cancelTool("other")).toMatchObject({ content: [{ text: "No timer with ID [other] found." }] });
+	});
 });

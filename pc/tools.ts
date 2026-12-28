@@ -12,10 +12,11 @@ import type { ToolExecutionApi } from "@earendil-works/pi-durable";
 import { agentTool, type Context, described, int, invalid, obj, oneOf, opt, type Schema, str } from "@earendil-works/pi-roam/v1";
 import type { TaskId } from "@earendil-works/pi-roam/v1/worker";
 import { defineTool, type HarnessTool, type OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import { cancelArmed } from "./armed.ts";
 import { changed } from "./changed.ts";
 import { TimersKind } from "./contract.ts";
 import { type ArmedHeartbeat, HeartbeatTask, TimersDoc, TimersMadeDoc, TimerTask, taskText } from "./tasks.ts";
-import { countedSoFar, nameTaken, timerNumber } from "./words.ts";
+import { CANCEL_TOOL, countedSoFar, nameTaken, timerNumber } from "./words.ts";
 
 /** Where the open harness comes from (the session's worker's registry): a tool
  * needs it to read what is armed and to abort the task that owns a sleep. */
@@ -107,7 +108,7 @@ export function setTool(cap: () => number, open: OpenTimers) {
 				const highest = countedSoFar(counted ? made.highest : undefined, Object.keys(doc.timers));
 				const timer = id ?? "timer-" + (highest + 1);
 				if (id !== undefined && doc.timers[timer] !== undefined)
-					throw invalid("args", nameTaken(timer, { tool: true }));
+					throw invalid("args", nameTaken(timer));
 				const task = await tx.createTask(
 					TimerTask,
 					{ timer, seconds, message, dueAt },
@@ -131,23 +132,12 @@ export function setTool(cap: () => number, open: OpenTimers) {
 export function cancelTool(open: OpenTimers) {
 	return wordsTool({
 		name: agentTool(TimersKind.name, "cancel"),
-		description:
-			"Cancels one armed timer by its id, so it never wakes you. Answers whether it was armed; " +
-			"a timer that already fired, or was cancelled, is not an error.",
-		parameters: obj({ id: described(str({ min: 1 }), "The timer's id: from set's answer or from list.") }),
+		description: CANCEL_TOOL.description,
+		parameters: obj({ id: described(str({ min: 1 }), CANCEL_TOOL.id) }),
 		execute: async ({ id }, api, context) => {
 			const harness = open();
 			if (harness === undefined) throw invalid("args", "this chat's worker is not open: nothing is armed to cancel");
-			const now = await harness.durable.snapshot(TimersDoc, api.conversationId, context);
-			const armed = now?.timers[id];
-			if (armed === undefined) return saying("No timer [" + id + "] is armed here (nothing was cancelled).");
-			await harness.durable.abortTask(armed.task as unknown as TaskId, context);
-			await api.commit(async (tx) => {
-				const doc = await tx.doc(TimersDoc, api.conversationId);
-				delete doc.timers[id];
-			}, context);
-			changed();
-			return saying("Timer [" + id + "] cancelled: it will not wake you.");
+			return saying(await cancelArmed(harness.durable, api.conversationId, { kind: "timer", id }, context));
 		},
 	});
 }

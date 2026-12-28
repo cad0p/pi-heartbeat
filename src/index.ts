@@ -2,7 +2,7 @@
  * pi-heartbeat — Non-blocking timers and heartbeats for pi agents.
  *
  * Extension entry point. Registers:
- *   - timer/heartbeat tools (the alternatives to sleep)
+ *   - timer/heartbeat tools (the alternatives to sleep), and cancel_timer
  *   - sleep interceptor (blocks sleep >5s in bash, redirects to timer)
  *   - /cancel-timer command
  */
@@ -10,6 +10,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerTimerTool } from "./tools/timer.js";
 import { registerHeartbeatTool } from "./tools/heartbeat.js";
+import { registerCancelTool } from "./tools/cancel.js";
 import { registerProvider } from "./background-work.js";
 import { registerDisplayProvider } from "./display-provider.js";
 import { TimerManager } from "./timer-manager.js";
@@ -24,6 +25,7 @@ export default function activate(pi: ExtensionAPI): void {
 	// Tools
 	registerTimerTool(pi, manager);
 	registerHeartbeatTool(pi, manager);
+	registerCancelTool(pi, manager);
 
 	// Guards — block sleep
 	registerSleepInterceptor(pi);
