@@ -75,6 +75,8 @@ type Host = {
   /** The person's pi folder on this machine. */
   readonly piDir: string;
   readonly dataDir: string;
+  /** Whether a run goes on in this conversation, asked in a commit before its first table write; a pc-agentd from before it has none. */
+  runGoesOn?(tx: any, conversationId: number): Promise<boolean>;
 };
 
 /** What is armed in one conversation. A MAP of ids, written by the tools and read
@@ -161,16 +163,18 @@ async function ownThread(runtime: any, context: any): Promise<string> {
 
 /** The wake a timer fires: the shared words, the late note when the slice was not
  *  running, and the stable ids that make a replay ONE turn at the bridge. */
-function wakeData(requestId: string, idempotencyKey: string, thread: string, text: string, at: number) {
+function wakeData(requestId: string, idempotencyKey: string, thread: string, text: string, at: number, run: { running?: boolean }) {
   return {
     kind: THREAD_SEND_REQUEST_ENTRY,
-    data: { requestId, thread, text, mode: "start", idempotencyKey, at },
+    data: { requestId, thread, text, mode: "start", idempotencyKey, at, ...run },
   };
 }
 
 /** The durable half pc-agentd installs: the four tools and the two tasks. */
 export default function factory(host: Host) {
   const storePath = path.join(host.dataDir, "timers.json");
+  /** Whether the wake came inside a run or after one. pc-agentd tells bb the two in another order, and can't always see it later. */
+  const runNow = async (tx: any, conversationId: number) => (host.runGoesOn === undefined ? {} : { running: await host.runGoesOn(tx, conversationId) });
 
   // --- the tasks -----------------------------------------------------------
   //
@@ -219,7 +223,7 @@ export default function factory(host: Host) {
             return { status: "terminal", outcome: { status: "completed", result: null } };
           }
           const late = lateNote(Math.max(0, Math.round((runtime.now() - dueAt) / 1000)));
-          await tx.appendEntry(conversationId, wakeData("timer:" + String(runtime.taskId), "pc-timers:" + String(runtime.taskId), thread, timerText(String(timer), Number(seconds), String(message)) + late, runtime.now()));
+          await tx.appendEntry(conversationId, wakeData("timer:" + String(runtime.taskId), "pc-timers:" + String(runtime.taskId), thread, timerText(String(timer), Number(seconds), String(message)) + late, runtime.now(), await runNow(tx, conversationId)));
           return { status: "terminal", outcome: { status: "completed", result: null } };
         }, context);
       },
@@ -280,7 +284,7 @@ export default function factory(host: Host) {
           } else {
             await tx.appendEntry(
               conversationId,
-              wakeData(key + ":" + String(tick), "pc-timers:" + key + ":" + String(tick), thread, heartbeatText(Number(heartbeat), Number(tick), Number(intervalSeconds), String(message)), runtime.now()),
+              wakeData(key + ":" + String(tick), "pc-timers:" + key + ":" + String(tick), thread, heartbeatText(Number(heartbeat), Number(tick), Number(intervalSeconds), String(message)), runtime.now(), await runNow(tx, conversationId)),
             );
           }
           return { status: "sleeping", until: runtime.now() + Number(intervalSeconds) * 1000, checkpoint: { phase: "tick", tick: Number(tick) + 1 } };
