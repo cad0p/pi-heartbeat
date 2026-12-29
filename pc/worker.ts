@@ -24,11 +24,12 @@ import { onChanged } from "./changed.ts";
 import { TimersKind } from "./contract.ts";
 import { pcTimersPlugin } from "./plugin.ts";
 import { TimersRemote } from "./remote.ts";
+import { NO_LONG_SLEEP } from "./sleep.ts";
 import { HeartbeatTask, TimerTask } from "./tasks.ts";
 import { cancelTool, heartbeatTool, listTool, type OpenTimers, setTool } from "./tools.ts";
 
 /**
- * The agent's four tools, built from the things the session's agents hold (the part's body).
+ * The agent's four tools and the refusal of a long sleep, built from the things the session's agents hold (the part's body).
  *
  * EXPORTED SO THE RULES CAN BE RUN WITHOUT A BROWSER (test/units.test.ts): a part has no way to
  * be called from outside the harness, and a rule that can only be seen in a real Pi Roam is a
@@ -36,7 +37,7 @@ import { cancelTool, heartbeatTool, listTool, type OpenTimers, setTool } from ".
  */
 export function timersPart(things: readonly HeldThing<typeof TimersKind>[], harness: OpenTimers) {
 	if (things.length === 0) return {};
-	return { tools: [setTool(harness), cancelTool(harness), listTool(harness), heartbeatTool(harness)] };
+	return { tools: [setTool(harness), cancelTool(harness), listTool(harness), heartbeatTool(harness)], hooks: NO_LONG_SLEEP };
 }
 
 export default defineFacet((host, self) => {
