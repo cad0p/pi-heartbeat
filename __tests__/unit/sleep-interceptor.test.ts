@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
 	getTrailingSleepSeconds,
 	segmentSleepSeconds,
-} from "../../src/guards/sleep-interceptor.js";
+} from "../../src/wait-limit.js";
 
 describe("getTrailingSleepSeconds", () => {
 	describe("sole sleep commands", () => {

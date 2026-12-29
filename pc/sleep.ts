@@ -1,0 +1,17 @@
+// A bash call that ends in a long sleep is refused, in the pi CLI's words: it would hold the chat, and a timer doesn't.
+// It comes with the timers thing (worker.ts), as the timer tool does.
+import { hook, ToolTask } from "@earendil-works/pi-roam/v1/worker";
+import { agentDir } from "./tools.ts";
+import { longSleep, sleepRefusal } from "./wait-limit.ts";
+import { waitPlace } from "./wait-place.ts";
+
+/** Built once: Pi Roam compares a part's hooks by identity. */
+export const NO_LONG_SLEEP = [
+	hook(ToolTask, {
+		beforeTool: async (call, api, context) => {
+			const command = call.name === "bash" ? call.arguments.command : undefined;
+			const seconds = typeof command === "string" ? longSleep(command) : undefined;
+			return seconds === undefined ? undefined : { block: sleepRefusal(seconds, await waitPlace(api, context, agentDir)) };
+		},
+	}),
+];

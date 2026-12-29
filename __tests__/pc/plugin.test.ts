@@ -168,6 +168,21 @@ test("row 1b: a wait past what keeps the model's prompt cache is refused, and an
 	await wait(54 * 60, 3600);
 });
 
+test("a bash call that ends in a long sleep is refused in the CLI's words, while the timers are held", async () => {
+	const { timersPart } = await import("../../pc/worker.ts");
+	const { sleepRefusal } = await import("../../src/wait-limit.ts");
+	const part = timersPart([held()] as never, () => undefined) as { hooks: readonly { handlers: { beforeTool: Tool["execute"] } }[] };
+	const ask = (name: string, args: unknown) => part.hooks[0].handlers.beforeTool({ name, arguments: args }, apiOver({ timers: {} }, []), {});
+	const cap = { cwd: "/", agentDir: "/", model: { promptCache: { short: 300 } } } as never;
+	assert.deepEqual(await ask("bash", { command: "npm run build && sleep 60" }), { block: sleepRefusal(60, cap) });
+	assert.match(sleepRefusal(60, cap), /timer\(seconds: 60, /);
+	assert.match(((await ask("bash", { command: "sleep 3600" })) as { block: string }).block, /tools would refuse it too/);
+	for (const command of ["sleep 5", "sleep 60 && curl localhost", "npm test"]) assert.equal(await ask("bash", { command }), undefined);
+	assert.equal(await ask("terminal", { command: "sleep 60" }), undefined);
+	const none = timersPart([], () => undefined);
+	assert.ok(!("hooks" in none), "without the timers thing there is no timer to use instead");
+});
+
 test("row 2: a heartbeat's tick counts from the phase checkpoint it woke at", async () => {
 	const tick = heartbeatTick(2);
 	await tick.run();
