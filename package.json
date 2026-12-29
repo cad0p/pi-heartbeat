@@ -1,6 +1,6 @@
 {
   "name": "@cad0p/pi-heartbeat",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "A timer that wakes the chat with its message, and a heartbeat that pings on an interval: the same tools the pi CLI's pi-heartbeat gives the agent, kept through a restart of the Pi.",
   "author": "Marc Fargas",
   "license": "MIT",

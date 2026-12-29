@@ -2,10 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
-## [calver-released]
+## [0.1.0] - 2026-12-29
 
 <!-- USER-EDITABLE SECTION START -->
-<!-- Add your curated release notes here. -->
+**New: it's also a Pi Roam plugin.** `pi-roam plugin install npm:@cad0p/pi-heartbeat`. The agent gets the same tools there, and what is armed stands under the message box.
+
+**What you must know if you come from 0.0.1:**
+
+- **The longest wait is shorter for most models:** 30 minutes instead of an hour, because a longer wait outlives the model's prompt cache. Models with a one-hour cache get 54 minutes. A longer wait is refused with a sentence that says the limit. For a model whose cache pi doesn't know, `maxBackgroundWait` in `background-work.json` sets it.
+- **Timers and the heartbeat now survive** `/reload`, a quit, a crash and a restart. A timer that came due while pi was closed wakes the agent once when you open the session again. Stop the heartbeat before you quit if you don't want it back. The first `/reload` after this update still clears them, as before.
+- **An id that is armed is refused** instead of silently replacing the first timer. The new tool `cancel_timer` takes one back. Ids can't start or end with a space and have a longest length.
+- **The extension no longer adds text to the system prompt.** The tools' descriptions and the skill say what the agent needs.
+- Node 22.19 or newer, which pi needs too. The oldest pi stays 0.84.
+
+Also new: armed timers count as background work for `@cad0p/pi-background-work`, so `bg_wait` and its footer see them.
 <!-- USER-EDITABLE SECTION END -->
 
 ### 🚀 Features
