@@ -141,7 +141,7 @@ While timers are armed, the heartbeat runs, or a heartbeat tick or one-shot time
 
 ### In Pi Roam and bb
 
-`pc/` is the same for the two apps a [piercloud](https://piercloud.net) runs: a Pi Roam plugin and bb's durable half. The wakes, the countdown and the answers of `/cancel-timer` come from `src/words.ts`, so they read as they do here. In Pi Roam what is armed in a chat stands in one line under the message box; a press opens the list, with a cancel for each. `scripts/pack-pc.sh` makes the archive that every release carries. The checks for it need Node 26: `pnpm run test:pc`.
+`pc/` is the same for the two apps a [piercloud](https://piercloud.net) runs: a Pi Roam plugin and bb's durable half. The wakes, the countdown and the answers of `/cancel-timer` come from `src/words.ts`, so they read as they do here. In a Pi Roam of your own, install it with `pi-roam plugin install npm:@cad0p/pi-heartbeat`. What is armed in a chat stands in one line under the message box; a press opens the list, with a cancel for each. `scripts/pack-pc.sh` makes the archive that every release carries. The checks for it need Node 26: `pnpm run test:pc`.
 
 ## When to Use
 
