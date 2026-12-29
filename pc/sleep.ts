@@ -13,7 +13,10 @@ export const NO_LONG_SLEEP = [
 		beforeTool: async (call, api, context) => {
 			const command = call.name === "bash" ? call.arguments.command : undefined;
 			const seconds = typeof command === "string" ? longSleep(command) : undefined;
-			if (seconds === undefined || !(await api.agent(context)).tools.some((tool) => tool.name === TOOLS.timer)) return undefined;
+			if (seconds === undefined) return undefined;
+			// With code mode on, the model is offered `codemode` alone and its scripts call the rest.
+			const { tools, callable } = await api.agent(context);
+			if (![...tools, ...callable].some((tool) => tool.name === TOOLS.timer)) return undefined;
 			return { block: sleepRefusal(seconds, await waitPlace(api, context, agentDir)) };
 		},
 	}),

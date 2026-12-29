@@ -172,8 +172,10 @@ test("a bash call that ends in a long sleep is refused in the CLI's words, while
 	const { timersPart } = await import("../../pc/worker.ts");
 	const { sleepRefusal } = await import("../../src/wait-limit.ts");
 	const part = timersPart([held()] as never, () => undefined) as { hooks: readonly { handlers: { beforeTool: Tool["execute"] } }[] };
-	const ask = (name: string, args: unknown, tools = ["bash", "timer"]) => {
-		const agent = async () => ({ model: { provider: "anthropic", modelId: "a" }, tools: tools.map((tool) => ({ name: tool })) });
+	const named = (names: string[]) => names.map((name) => ({ name }));
+	// As in a Pi Roam chat with code mode on: the model is offered `codemode` alone, its scripts call the rest.
+	const ask = (name: string, args: unknown, callable = ["bash", "timer"], tools = ["codemode"]) => {
+		const agent = async () => ({ model: { provider: "anthropic", modelId: "a" }, tools: named(tools), callable: named(callable) });
 		return part.hooks[0].handlers.beforeTool({ name, arguments: args }, { ...apiOver({ timers: {} }, []), agent }, {});
 	};
 	const cap = { cwd: "/", agentDir: "/", model: { promptCache: { short: 300 } } } as never;
@@ -182,6 +184,7 @@ test("a bash call that ends in a long sleep is refused in the CLI's words, while
 	assert.match(((await ask("bash", { command: "sleep 3600" })) as { block: string }).block, /tools would refuse it too/);
 	for (const command of ["sleep 5", "sleep 60 && curl localhost", "npm test"]) assert.equal(await ask("bash", { command }), undefined);
 	assert.equal(await ask("terminal", { command: "sleep 60" }), undefined);
+	assert.deepEqual(await ask("bash", { command: "sleep 60" }, [], ["bash", "timer"]), { block: sleepRefusal(60, cap) }, "code mode off");
 	assert.equal(await ask("bash", { command: "sleep 60" }, ["bash"]), undefined, "a helper without the timer tool");
 	const none = timersPart([], () => undefined);
 	assert.ok(!("hooks" in none), "without the timers thing there is no timer to use instead");
