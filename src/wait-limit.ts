@@ -22,12 +22,14 @@ export interface WaitPlace {
 	agentDir?: string;
 	/** The model the session runs on. `id` is there for a pi whose own type knows no `promptCache` yet. */
 	model?: PromptCacheModel & { id?: string };
+	/** The text of a file, or null when there is none: from an app that has the project's own file from elsewhere. */
+	readFile?: (path: string) => string | null;
 }
 
-/** Named in the refusal so the user can find the setting. The CLI reads it in two places, the apps in one. */
-function settingOf({ agentDir }: WaitPlace): string {
-	return agentDir === undefined
-		? "`maxBackgroundWait` in `background-work.json` (the project's `.pi/` or the agent directory)"
+/** Named in the refusal so the user can find the setting. An app reads the project's file only when it brings a reader. */
+function settingOf({ agentDir, readFile }: WaitPlace): string {
+	return agentDir === undefined || readFile !== undefined
+		? `\`maxBackgroundWait\` in \`background-work.json\` (the project's \`.pi/\` or ${agentDir === undefined ? "the agent directory" : `\`${agentDir}\``})`
 		: `\`maxBackgroundWait\` in \`${agentDir}/background-work.json\``;
 }
 

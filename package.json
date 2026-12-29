@@ -46,7 +46,7 @@
     ]
   },
   "dependencies": {
-    "@cad0p/pi-background-work": "0.0.2-20261224.0"
+    "@cad0p/pi-background-work": "0.0.2-20261229.1"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": ">=0.84.0"
