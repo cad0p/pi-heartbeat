@@ -23,33 +23,27 @@ import { changed } from "./changed.ts";
 import { type ArmedHeartbeat, HeartbeatTask, TimersDoc, TimersMadeDoc, TimerTask, taskText } from "./tasks.ts";
 import { LONGEST_WAIT, waitRefusal } from "./wait-limit.ts";
 import { waitPlace } from "./wait-place.ts";
-import { CANCEL_TOOL, countedSoFar, nameTaken, timerNumber, TOOLS } from "./words.ts";
+import {
+	CANCEL_TOOL,
+	countedSoFar,
+	HEARTBEAT_DEFAULT,
+	HEARTBEAT_TEXT,
+	heartbeatEnded,
+	heartbeatStarted,
+	heartbeatStatus,
+	idRefusal,
+	LIST_DESCRIPTION,
+	listText,
+	nameTaken,
+	TIMER_TEXT,
+	timerNumber,
+	timerSet,
+	TOOLS,
+} from "./words.ts";
 
 /** Where the open harness comes from (the session's worker's registry): a tool
  * needs it to read what is armed and to abort the task that owns a sleep. */
 export type OpenTimers = () => OpenHarness | undefined;
-
-/** At most this many UTF-16 units in a timer id: the pi CLI's
- * MAX_LISTABLE_TIMER_ID_LENGTH, so a list entry holds the id with its reason. */
-const ID_MAX = 200;
-
-/** A timer id the pi CLI would take: no edge whitespace, no control characters
- * (pi-heartbeat's TIMER_ID_PATTERN, checked here rather than in a schema). */
-function listableId(id: string): boolean {
-	if (id.length === 0 || id.length > ID_MAX || id.trim() !== id) return false;
-	for (const char of id) {
-		const code = char.codePointAt(0) ?? 0;
-		if (code < 0x20 || code === 0x7f) return false;
-	}
-	return true;
-}
-
-/** Why an id is refused, or undefined when it is accepted. */
-function idRefusal(id: string): string | undefined {
-	if (listableId(id)) return undefined;
-	if (id.length > ID_MAX) return "Refused: the id is " + id.length + " UTF-16 units long; at most " + ID_MAX + " are allowed.";
-	return "Refused: an id may not be empty, start or end with a space, or hold a control character.";
-}
 
 /** Where Pi Roam's own unit binds the person's pi files. */
 const agentDir = join(homedir(), ".config", "pi");
@@ -60,25 +54,15 @@ function saying(text: string) {
 	return { output: [{ type: "text" as const, text }] };
 }
 
-/** When a moment is, counted from now, the way the pi CLI says it: "in 42s", "in 3 min". */
-function inWords(ms: number): string {
-	const seconds = Math.max(0, Math.round(ms / 1000));
-	if (seconds < 90) return "in " + seconds + "s";
-	return "in " + Math.round(seconds / 60) + " min";
-}
-
 export function setTool(open: OpenTimers) {
 	return defineTool({
 		name: TOOLS.timer,
 		direct: true,
-		description:
-			"Sets a non-blocking timer. Answers at once — you go idle and the person can chat while you wait. " +
-			"When it fires you are woken with the message, as a turn of its own. " +
-			"Use this instead of waiting in bash (no sleep, no polling). Several timers may run at once, each named.",
+		description: TIMER_TEXT.description(LONGEST_WAIT),
 		parameters: obj({
-			seconds: described(int({ min: 1 }), "How long to wait, in seconds: at most " + LONGEST_WAIT + "."),
-			message: described(str({ min: 1 }), "What to tell the woken agent: what you are waiting for and what to do next."),
-			id: opt(described(str({ min: 1 }), "A name to cancel it by later; one is made when left out.")),
+			seconds: described(int({ min: 1 }), TIMER_TEXT.seconds),
+			message: described(str({ min: 1 }), TIMER_TEXT.message),
+			id: opt(described(str({ min: 1 }), TIMER_TEXT.id)),
 		}),
 		execute: async ({ seconds, message, id }, api, context) => {
 			const refusal = waitRefusal("timer", seconds, await waitPlace(api, context, agentDir));
@@ -108,12 +92,7 @@ export function setTool(open: OpenTimers) {
 				return { timer };
 			}, context);
 			changed();
-			// THE CLI's OWN WORDS (pi-heartbeat's timer tool): the id, the seconds, the message in double
-			// quotes, and the one line about going idle. Nothing invented beside them.
-			return saying(
-				"Timer [" + made.timer + "] set for " + seconds + "s. " +
-					'You will be woken up with: "' + message + '". Finish your response — the person can chat freely while waiting.',
-			);
+			return saying(timerSet(made.timer, seconds, message));
 		},
 	});
 }
@@ -136,30 +115,15 @@ export function listTool(open: OpenTimers) {
 	return defineTool({
 		name: TOOLS.list,
 		direct: true,
-		description:
-			"Lists what is armed in this chat: every timer with its id and how long until it fires, and the heartbeat " +
-			"if one runs, with its interval and how many ticks it has made.",
+		description: LIST_DESCRIPTION,
 		parameters: obj({}),
 		replay: "safe",
 		execute: async (_args, api, context) => {
 			const harness = open();
 			const now =
 				harness === undefined ? undefined : await harness.durable.snapshot(TimersDoc, api.conversationId, context);
-			const timers = Object.entries(now?.timers ?? {});
-			const heartbeat = now?.heartbeat;
-			const lines: string[] = [];
-			if (timers.length === 0) lines.push("No timer is armed here.");
-			for (const [id, armed] of timers) {
-				lines.push("Timer [" + id + "] fires " + inWords(armed.dueAt - api.now()) + ", saying: " + armed.message);
-			}
-			if (heartbeat === undefined) lines.push("No heartbeat is running here.");
-			else {
-				lines.push(
-					"Heartbeat #" + heartbeat.id + " every " + heartbeat.intervalSeconds + "s, " + heartbeat.tick +
-						" ticks so far, saying: " + heartbeat.message,
-				);
-			}
-			return saying(lines.join("\n"));
+			const timers = Object.entries(now?.timers ?? {}).map(([id, armed]) => ({ id, dueAt: armed.dueAt, message: armed.message }));
+			return saying(listText(timers, now?.heartbeat, api.now()));
 		},
 	});
 }
@@ -168,53 +132,33 @@ export function heartbeatTool(open: OpenTimers) {
 	return defineTool({
 		name: TOOLS.heartbeat,
 		direct: true,
-		description:
-			"Starts, stops or reads a periodic heartbeat: every interval you are woken with the message, so you can check " +
-			"a long job. Answers at once — you go idle between pings. Only one heartbeat runs in a chat; starting one stops " +
-			"the previous. Stop it when the work you watch is done.",
+		description: HEARTBEAT_TEXT.description(LONGEST_WAIT),
 		parameters: obj({
 			action: oneOf("start", "stop", "status"),
-			interval_seconds: opt(
-				described(
-					int({ min: 1 }),
-					"Seconds between pings (60 when left out, at least 10): at most " + LONGEST_WAIT + ".",
-				),
-			),
-			message: opt(described(str({ min: 1 }), "What each ping should say: what to check and what to do with it.")),
+			interval_seconds: opt(described(int({ min: 1 }), HEARTBEAT_TEXT.interval)),
+			message: opt(described(str({ min: 1 }), HEARTBEAT_TEXT.message)),
 		}),
 		execute: async ({ action, interval_seconds, message }, api, context) => {
 			const harness = open();
 			if (harness === undefined) throw invalid("args", "this chat's worker is not open: no heartbeat can run");
 			const armedNow = await harness.durable.snapshot(TimersDoc, api.conversationId, context);
 			const running = armedNow?.heartbeat;
-			// THE WORDS ARE THE pi CLI's (pi-heartbeat's status branch), because Pier asked for the CLI's
-			// behaviour and the text is what he reads: one em dash, "Message:" then the words, and — with
-			// no heartbeat — the timers that are armed, which the CLI lists there too.
-			if (action === "status") {
-				if (running === undefined) {
-					const ids = Object.keys(armedNow?.timers ?? {});
-					return saying("No heartbeat active. Active timers: " + (ids.length ? ids.join(", ") : "none") + ".");
-				}
-				return saying(
-					"Heartbeat #" + running.id + " active — every " + running.intervalSeconds + "s, " + running.tick +
-						' ticks so far. Message: "' + running.message + '"',
-				);
-			}
+			if (action === "status") return saying(heartbeatStatus(running, Object.keys(armedNow?.timers ?? {})));
 			if (action === "stop") {
-				if (running === undefined) return saying("No heartbeat was running.");
+				if (running === undefined) return saying(heartbeatEnded(undefined));
 				await harness.durable.abortTask(running.task as unknown as TaskId, context);
 				await api.commit(async (tx) => {
 					const doc = await tx.doc(TimersDoc, api.conversationId);
 					delete doc.heartbeat;
 				}, context);
 				changed();
-				return saying("Heartbeat #" + running.id + " stopped after " + running.tick + " ticks.");
+				return saying(heartbeatEnded(running));
 			}
-			const intervalSeconds = interval_seconds ?? 60;
+			const intervalSeconds = interval_seconds ?? HEARTBEAT_DEFAULT.seconds;
 			if (intervalSeconds < 10) throw invalid("args", "a heartbeat's interval is at least 10 s");
 			const refusal = waitRefusal("heartbeat", intervalSeconds, await waitPlace(api, context, agentDir));
 			if (refusal !== undefined) throw invalid("args", refusal);
-			const words = message ?? "Periodic status check";
+			const words = message ?? HEARTBEAT_DEFAULT.message;
 			if (running !== undefined) await harness.durable.abortTask(running.task as unknown as TaskId, context);
 			const startedAt = api.now();
 			const made = await api.commit(async (tx) => {
@@ -241,11 +185,7 @@ export function heartbeatTool(open: OpenTimers) {
 				return { id };
 			}, context);
 			changed();
-			return saying(
-				"Heartbeat #" + made.id + " started — pinging every " + intervalSeconds + "s. " +
-					'Message: "' + words + '". Use heartbeat(action: "stop") to cancel. ' +
-					"Finish your response — the person can chat freely.",
-			);
+			return saying(heartbeatStarted({ id: made.id, intervalSeconds, message: words }));
 		},
 	});
 }

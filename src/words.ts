@@ -8,6 +8,113 @@
 /** What the tools are called, beside `CANCEL_TOOL`. The CLI has no list: the footer shows a person what is armed. */
 export const TOOLS = { timer: "timer", heartbeat: "heartbeat", list: "list_timers" } as const;
 
+/** What an agent reads about the timer tool. `longest` is the longest wait, in words. */
+export const TIMER_TEXT = {
+	description: (longest: string) =>
+		"Set a non-blocking timer. Returns immediately — you go idle and the user can chat. " +
+		"When the timer fires, you get woken up with the message. " +
+		"Use this instead of `sleep` when you need to wait for something " +
+		"(build completion, deployment, polling intervals, etc.). " +
+		"You can set multiple timers simultaneously. " +
+		`A timer may not wait longer than ${longest}.`,
+	seconds: "Delay in seconds before waking up",
+	message:
+		"Context message delivered when timer fires. Include what you were waiting for " +
+		"and what to do next, e.g. 'Check if build #42 finished — run `gh run view 42`'",
+	id: "Optional timer ID for cancellation. Auto-generated if omitted. Refused while a timer with this ID is armed.",
+} as const;
+
+/** What an agent reads about the heartbeat tool. */
+export const HEARTBEAT_TEXT = {
+	description: (longest: string) =>
+		"Start or stop a periodic heartbeat. When running, you get woken up every N seconds " +
+		"with a status check message. Use for long-running monitoring " +
+		"(deployment progress, CI pipeline, server health, process supervision). " +
+		"Only one heartbeat can be active at a time. Starting a new one stops the previous. " +
+		"Stop the heartbeat when the work you are monitoring is done; while it runs, your session counts as having pending background work. " +
+		`An interval may not be longer than ${longest}.`,
+	interval: "Interval between heartbeats in seconds (default: 60, min: 10)",
+	message: "Context for each heartbeat ping, e.g. 'Check deployment status on staging'",
+} as const;
+
+/** What an agent reads about list_timers, which Pi Roam and bb have. */
+export const LIST_DESCRIPTION =
+	"Lists what is armed in this chat: every timer with its id and how long until it fires, and the heartbeat " +
+	"if one runs, with its interval and how many ticks it has made.";
+
+/** A heartbeat's interval and message when the agent gives none. */
+export const HEARTBEAT_DEFAULT = { seconds: 60, message: "Periodic status check" } as const;
+
+/** What the timer tool answers. */
+export function timerSet(id: string, seconds: number, message: string): string {
+	return (
+		`Timer [${id}] set for ${seconds}s. You will be woken up with: "${message}". ` +
+		"Finish your response — the user can chat freely while waiting."
+	);
+}
+
+/** A heartbeat as its tool speaks of it. */
+export interface Heartbeat {
+	readonly id: number;
+	readonly intervalSeconds: number;
+	readonly tick: number;
+	readonly message: string;
+}
+
+/** What the heartbeat tool answers to `start`. */
+export function heartbeatStarted({ id, intervalSeconds, message }: Omit<Heartbeat, "tick">): string {
+	return (
+		`Heartbeat #${id} started — pinging every ${intervalSeconds}s. Message: "${message}". ` +
+		'Use heartbeat(action: "stop") to cancel. Finish your response — the user can chat freely.'
+	);
+}
+
+/** What it answers to `status`: without a heartbeat, the names of the armed timers. */
+export function heartbeatStatus(running: Heartbeat | undefined, timers: readonly string[]): string {
+	return running === undefined
+		? `No heartbeat active. Active timers: ${timers.length ? timers.join(", ") : "none"}.`
+		: `Heartbeat #${running.id} active — every ${running.intervalSeconds}s, ${running.tick} ticks so far. Message: "${running.message}"`;
+}
+
+/** What it answers to `stop`. */
+export function heartbeatEnded(running: Pick<Heartbeat, "id" | "tick"> | undefined): string {
+	return running === undefined ? "No heartbeat was running." : `Heartbeat #${running.id} stopped after ${running.tick} ticks.`;
+}
+
+/** What list_timers answers. */
+export function listText(
+	timers: readonly { readonly id: string; readonly dueAt: number; readonly message: string }[],
+	heartbeat: Heartbeat | undefined,
+	nowMs: number,
+): string {
+	const lines = timers.map(({ id, dueAt, message }) => `Timer [${id}] fires ${fromNow(dueAt - nowMs)}, saying: ${message}`);
+	if (lines.length === 0) lines.push("No timer is armed here.");
+	lines.push(
+		heartbeat === undefined
+			? "No heartbeat is running here."
+			: `Heartbeat #${heartbeat.id} every ${heartbeat.intervalSeconds}s, ${heartbeat.tick} ticks so far, saying: ${heartbeat.message}`,
+	);
+	return lines.join("\n");
+}
+
+/** "in 42s", "in 3 min". */
+function fromNow(ms: number): string {
+	const seconds = Math.max(0, Math.round(ms / 1000));
+	return seconds < 90 ? `in ${seconds}s` : `in ${Math.round(seconds / 60)} min`;
+}
+
+/** Longest name for a timer in Pi Roam and bb, in UTF-16 units. The CLI's tool has its limit in its schema. */
+const ID_MAX = 200;
+
+/** Why Pi Roam and bb refuse a timer's name, or undefined: the names the CLI's schema takes, in words. */
+export function idRefusal(id: string): string | undefined {
+	if (id.length > ID_MAX) return `Refused: the id is ${id.length} UTF-16 units long; at most ${ID_MAX} are allowed.`;
+	const control = [...id].some((char) => char < " " || char === "\x7f");
+	return id === "" || id.trim() !== id || control
+		? "Refused: an id may not be empty, start or end with a space, or hold a control character."
+		: undefined;
+}
+
 /** A timer's wake. */
 export function timerText(id: string, seconds: number, message: string): string {
 	return `⏰ Timer [${id}] fired (after ${seconds}s): ${message}`;

@@ -33,17 +33,33 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { LONGEST_WAIT, waitRefusal } from "../wait-limit.ts";
 import { waitPlace } from "../wait-place.ts";
-import { CANCEL_TOOL, countedSoFar, heartbeatText, lateNote, nameTaken, timerCancelled, timerNumber, timerText, TOOLS } from "../words.ts";
+import {
+  CANCEL_TOOL,
+  countedSoFar,
+  HEARTBEAT_DEFAULT,
+  HEARTBEAT_TEXT,
+  heartbeatEnded,
+  heartbeatStarted,
+  heartbeatStatus,
+  heartbeatText,
+  idRefusal,
+  lateNote,
+  LIST_DESCRIPTION,
+  listText,
+  nameTaken,
+  TIMER_TEXT,
+  timerCancelled,
+  timerNumber,
+  timerSet,
+  timerText,
+  TOOLS,
+} from "../words.ts";
 
 const { timer: TIMER_TOOL, list: LIST_TOOL, heartbeat: HEARTBEAT_TOOL } = TOOLS;
 
 /** The journal entry a wake is committed as (src/threadsend.ts's, by its literal:
  *  a half carries no import of the daemon's own src tree). */
 export const THREAD_SEND_REQUEST_ENTRY = "pc.thread-send-request";
-
-/** At most this many UTF-16 units in a timer id: the pi CLI's
- *  MAX_LISTABLE_TIMER_ID_LENGTH. */
-const ID_MAX = 200;
 
 /** A timer task's name: the durable half's own, so a restart finds its definition. */
 export const TIMER_TASK = "pc.timers.timer";
@@ -107,29 +123,6 @@ function chatOf(store: Store, conversation: string): Chat {
   const made: Chat = { timers: {}, heartbeats: 0, highest: 0 };
   store.chats[conversation] = made;
   return made;
-}
-
-/** A timer id the pi CLI would take: no edge whitespace, no control characters. */
-function listableId(id: string): boolean {
-  if (id.length === 0 || id.length > ID_MAX || id.trim() !== id) return false;
-  for (const char of id) {
-    const code = char.codePointAt(0) ?? 0;
-    if (code < 0x20 || code === 0x7f) return false;
-  }
-  return true;
-}
-
-function idRefusal(id: string): string | undefined {
-  if (listableId(id)) return undefined;
-  if (id.length > ID_MAX) return "Refused: the id is " + String(id.length) + " UTF-16 units long; at most " + String(ID_MAX) + " are allowed.";
-  return "Refused: an id may not be empty, start or end with a space, or hold a control character.";
-}
-
-/** When a moment is, counted from now, the way the pi CLI says it: "in 42s", "in 3 min". */
-function inWords(ms: number): string {
-  const seconds = Math.max(0, Math.round(ms / 1000));
-  if (seconds < 90) return "in " + String(seconds) + "s";
-  return "in " + String(Math.round(seconds / 60)) + " min";
 }
 
 /** One tool declaration: the CLI's name, description and parameters, hand-written
@@ -319,12 +312,11 @@ export default function factory(host: Host) {
     tools: [
       tool(
         TIMER_TOOL,
-        "Set a non-blocking timer. Answers at once — you go idle and the person can chat. When it fires you are woken with the message, as a turn of its own. " +
-          "Use this instead of waiting in bash (no sleep, no polling). Several timers may run at once, each named.",
+        TIMER_TEXT.description(LONGEST_WAIT),
         {
-          seconds: { type: "number", minimum: 1, description: "How long to wait, in seconds: at most " + LONGEST_WAIT + "." },
-          message: { type: "string", description: "What to tell the woken agent: what you are waiting for and what to do next." },
-          id: { type: "string", description: "A name to cancel it by later; one is made when left out." },
+          seconds: { type: "number", minimum: 1, description: TIMER_TEXT.seconds },
+          message: { type: "string", description: TIMER_TEXT.message },
+          id: { type: "string", description: TIMER_TEXT.id },
         },
         async (args, api, context) => {
           const seconds = Number(args.seconds ?? 0);
@@ -361,11 +353,7 @@ export default function factory(host: Host) {
           const chat = chatOf(store, String(api.conversationId));
           chat.timers[timer] = { dueAt, seconds, message, task: String(taskId) };
           writeStore(storePath, store);
-          return (
-            "Timer [" + timer + "] set for " + String(seconds) + "s. " +
-            'You will be woken up with: "' + message + '". ' +
-            "Finish your response — the person can chat freely while waiting."
-          );
+          return timerSet(timer, seconds, message);
         },
       ),
       tool(
@@ -390,55 +378,42 @@ export default function factory(host: Host) {
       ),
       tool(
         LIST_TOOL,
-        "Lists what is armed in this chat: every timer with its id and how long until it fires, and the heartbeat if one runs, with its interval and how many ticks it has made.",
+        LIST_DESCRIPTION,
         {},
         async (_args, api) => {
           const store = readStore(storePath);
           const chat = store.chats[String(api.conversationId)];
-          const timers = Object.entries(chat?.timers ?? {});
-          const lines: string[] = [];
-          if (timers.length === 0) lines.push("No timer is armed here.");
-          for (const [id, armed] of timers) lines.push("Timer [" + id + "] fires " + inWords(armed.dueAt - api.now()) + ", saying: " + armed.message);
-          const heartbeat = chat?.heartbeat;
-          if (heartbeat === undefined) lines.push("No heartbeat is running here.");
-          else lines.push("Heartbeat #" + String(heartbeat.id) + " every " + String(heartbeat.intervalSeconds) + "s, " + String(heartbeat.tick) + " ticks so far, saying: " + heartbeat.message);
-          return lines.join("\n");
+          const timers = Object.entries(chat?.timers ?? {}).map(([id, armed]) => ({ id, dueAt: armed.dueAt, message: armed.message }));
+          return listText(timers, chat?.heartbeat, api.now());
         },
       ),
       tool(
         HEARTBEAT_TOOL,
-        "Starts, stops or reads a periodic heartbeat: every interval you are woken with the message, so you can check a long job. Answers at once — you go idle between pings. " +
-          "Only one heartbeat runs in a chat; starting one stops the previous. Stop it when the work you watch is done.",
+        HEARTBEAT_TEXT.description(LONGEST_WAIT),
         {
           action: { type: "string", enum: ["start", "stop", "status"] },
-          interval_seconds: { type: "number", minimum: 10, description: "Seconds between pings (60 when left out, at least 10): at most " + LONGEST_WAIT + "." },
-          message: { type: "string", description: "What each ping should say: what to check and what to do with it." },
+          interval_seconds: { type: "number", minimum: 10, description: HEARTBEAT_TEXT.interval },
+          message: { type: "string", description: HEARTBEAT_TEXT.message },
         },
         async (args, api, context) => {
           const action = String(args.action ?? "status");
           const store0 = readStore(storePath);
           const chat0 = chatOf(store0, String(api.conversationId));
           const running = chat0.heartbeat;
-          if (action === "status") {
-            if (running === undefined) {
-              const ids = Object.keys(chat0.timers);
-              return "No heartbeat active. Active timers: " + (ids.length > 0 ? ids.join(", ") : "none") + ".";
-            }
-            return "Heartbeat #" + String(running.id) + " active — every " + String(running.intervalSeconds) + "s, " + String(running.tick) + ' ticks so far. Message: "' + running.message + '"';
-          }
+          if (action === "status") return heartbeatStatus(running, Object.keys(chat0.timers));
           if (action === "stop") {
-            if (running === undefined) return "No heartbeat was running.";
+            if (running === undefined) return heartbeatEnded(undefined);
             store0.cancelled[running.task] = Date.now();
             delete chat0.heartbeat;
             writeStore(storePath, store0);
-            return "Heartbeat #" + String(running.id) + " stopped after " + String(running.tick) + " ticks.";
+            return heartbeatEnded(running);
           }
           if (action !== "start") throw new Error('action must be start, stop or status');
-          const intervalSeconds = args.interval_seconds === undefined ? 60 : Number(args.interval_seconds);
+          const intervalSeconds = args.interval_seconds === undefined ? HEARTBEAT_DEFAULT.seconds : Number(args.interval_seconds);
           if (!Number.isFinite(intervalSeconds) || intervalSeconds < 10) throw new Error("a heartbeat's interval is at least 10 s");
           const refusal = waitRefusal("heartbeat", intervalSeconds, await waitPlace(api, context, host.piDir));
           if (refusal !== undefined) throw new Error(refusal);
-          const message = args.message === undefined || String(args.message).trim() === "" ? "Periodic status check" : String(args.message);
+          const message = args.message === undefined || String(args.message).trim() === "" ? HEARTBEAT_DEFAULT.message : String(args.message);
           if (running !== undefined) {
             store0.cancelled[running.task] = Date.now();
             delete chat0.heartbeat;
@@ -461,11 +436,7 @@ export default function factory(host: Host) {
           chat.heartbeats = id;
           chat.heartbeat = { id, intervalSeconds, message, tick: 0, startedAt, task: String(taskId) };
           writeStore(storePath, store);
-          return (
-            "Heartbeat #" + String(id) + " started — pinging every " + String(intervalSeconds) + "s. " +
-            'Message: "' + message + '". Use heartbeat(action: "stop") to cancel. ' +
-            "Finish your response — the person can chat freely."
-          );
+          return heartbeatStarted({ id, intervalSeconds, message });
         },
       ),
     ],

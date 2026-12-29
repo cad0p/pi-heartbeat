@@ -6,99 +6,54 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
 import type { TimerManager } from "../timer-manager.js";
 import { LONGEST_WAIT, waitRefusal } from "../wait-limit.js";
-import { TOOLS } from "../words.js";
+import { HEARTBEAT_DEFAULT, HEARTBEAT_TEXT, heartbeatEnded, heartbeatStarted, heartbeatStatus, TOOLS } from "../words.js";
 
 export function registerHeartbeatTool(pi: ExtensionAPI, manager: TimerManager): void {
 	pi.registerTool({
 		name: TOOLS.heartbeat,
 		label: "Heartbeat",
-		description:
-			"Start or stop a periodic heartbeat. When running, you get woken up every N seconds " +
-			"with a status check message. Use for long-running monitoring " +
-			"(deployment progress, CI pipeline, server health, process supervision). " +
-			"Only one heartbeat can be active at a time. Starting a new one stops the previous. " +
-			"Stop the heartbeat when the work you are monitoring is done; while it runs, your session counts as having pending background work. " +
-			`An interval may not be longer than ${LONGEST_WAIT}.`,
+		description: HEARTBEAT_TEXT.description(LONGEST_WAIT),
 		parameters: Type.Object({
 			action: Type.Union([Type.Literal("start"), Type.Literal("stop"), Type.Literal("status")]),
 			interval_seconds: Type.Optional(
 				Type.Number({
-					description: "Interval between heartbeats in seconds (default: 60, min: 10)",
+					description: HEARTBEAT_TEXT.interval,
 					minimum: 10,
 				}),
 			),
-			message: Type.Optional(
-				Type.String({
-					description:
-						"Context for each heartbeat ping, e.g. 'Check deployment status on staging'",
-				}),
-			),
+			message: Type.Optional(Type.String({ description: HEARTBEAT_TEXT.message })),
 		}),
 
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			if (params.action === "status") {
 				const state = manager.getHeartbeatState();
-				if (state) {
-					return {
-						content: [
-							{
-								type: "text" as const,
-								text: `Heartbeat #${state.id} active — every ${state.intervalSeconds}s, ${state.tick} ticks so far. Message: "${state.message}"`,
-							},
-						],
-						details: { active: true, ...state },
-					};
-				}
 				const timers = manager.getActiveTimerIds();
 				return {
-					content: [
-						{
-							type: "text" as const,
-							text: `No heartbeat active. Active timers: ${timers.length ? timers.join(", ") : "none"}.`,
-						},
-					],
-					details: { active: false, timers },
+					content: [{ type: "text" as const, text: heartbeatStatus(state, timers) }],
+					details: state ? { active: true, ...state } : { active: false, timers },
 				};
 			}
 
 			if (params.action === "stop") {
 				const stopped = manager.stopHeartbeat();
-				if (stopped) {
-					return {
-						content: [
-							{
-								type: "text" as const,
-								text: `Heartbeat #${stopped.id} stopped after ${stopped.tick} ticks.`,
-							},
-						],
-						details: { stopped: true, ...stopped },
-					};
-				}
 				return {
-					content: [{ type: "text" as const, text: "No heartbeat was running." }],
-					details: { stopped: false },
+					content: [{ type: "text" as const, text: heartbeatEnded(stopped) }],
+					details: stopped ? { stopped: true, ...stopped } : { stopped: false },
 				};
 			}
 
 		// action === "start"
-			const intervalSec = params.interval_seconds ?? 60;
+			const intervalSec = params.interval_seconds ?? HEARTBEAT_DEFAULT.seconds;
 			const refusal = waitRefusal("heartbeat", intervalSec, { cwd: ctx.cwd, model: ctx.model });
 			if (refusal !== undefined) {
 				throw new Error(refusal);
 			}
-			const msg = params.message ?? "Periodic status check";
+			const msg = params.message ?? HEARTBEAT_DEFAULT.message;
 			const state = manager.startHeartbeat(intervalSec, msg);
 
 			return {
 				content: [
-					{
-						type: "text" as const,
-						text:
-							`Heartbeat #${state.id} started — pinging every ${intervalSec}s. ` +
-							`Message: "${msg}". ` +
-							`Use heartbeat(action: "stop") to cancel. ` +
-							`Finish your response — the user can chat freely.`,
-					},
+					{ type: "text" as const, text: heartbeatStarted({ id: state.id, intervalSeconds: intervalSec, message: msg }) },
 				],
 				details: { heartbeatId: state.id, intervalSeconds: intervalSec },
 			};
