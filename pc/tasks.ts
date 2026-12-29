@@ -11,9 +11,11 @@
 // STORED, so a restart of the Pi resumes it — pi-durable README, "Sleeping and
 // Waking Up"), and on waking it admits an input to the conversation.
 //
-// A TURN ALREADY RUNNING: the input is admitted with whenBusy "followUp", so it
-// waits for the run to end and is never dropped (Durable's admission modes; a
-// person's Stop keeps a plugin's input queued, docs/sessions.md:324).
+// A TURN ALREADY RUNNING: the input is admitted with whenBusy "steer", so the agent
+// reads it after the tools it runs now, as in the pi CLI (pi.sendMessage with
+// triggerTurn steers a busy agent). A person's Stop before that keeps it queued
+// (docs/sessions.md:324); one after it ends the run that had read it, and the wake
+// stays in the chat for the next run.
 import { inputDraft, type InputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { defineDoc, defineTask, type TaskId } from "@earendil-works/pi-roam/v1/worker";
 import { changed } from "./changed.ts";
@@ -118,8 +120,8 @@ const DONE = { status: "terminal", outcome: { status: "completed", result: null 
 /** Ended by a cancel: a task an abort reached ends with this. */
 const ABORTED = { status: "terminal", outcome: { status: "aborted" } } as const;
 
-/** The wake a timer or a heartbeat delivers: an input by the plugin, queued behind a
- * run under way (followUp), admitted once per wake whatever a replay does (requestId).
+/** The wake a timer or a heartbeat delivers: an input by the plugin, read at the next step
+ * of a run under way (steer), admitted once per wake whatever a replay does (requestId).
  *
  * THE REQUEST ID CARRIES THE TICK, NOT ONLY THE TASK: Durable's requestId is a deduplication
  * key scoped to the conversation (pi-durable, "SubmissionRecordBase.requestId"), so the task's
@@ -131,7 +133,7 @@ const ABORTED = { status: "terminal", outcome: { status: "aborted" } } as const;
 function wakeDraft(taskId: TaskId, text: string, tick?: number) {
 	return {
 		...inputDraft(WAKER, text, []),
-		whenBusy: "followUp" as const,
+		whenBusy: "steer" as const,
 		requestId: "pc-timers:" + String(taskId) + (tick === undefined ? "" : ":" + String(tick)),
 	};
 }
