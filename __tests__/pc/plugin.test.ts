@@ -172,13 +172,17 @@ test("a bash call that ends in a long sleep is refused in the CLI's words, while
 	const { timersPart } = await import("../../pc/worker.ts");
 	const { sleepRefusal } = await import("../../src/wait-limit.ts");
 	const part = timersPart([held()] as never, () => undefined) as { hooks: readonly { handlers: { beforeTool: Tool["execute"] } }[] };
-	const ask = (name: string, args: unknown) => part.hooks[0].handlers.beforeTool({ name, arguments: args }, apiOver({ timers: {} }, []), {});
+	const ask = (name: string, args: unknown, tools = ["bash", "timer"]) => {
+		const agent = async () => ({ model: { provider: "anthropic", modelId: "a" }, tools: tools.map((tool) => ({ name: tool })) });
+		return part.hooks[0].handlers.beforeTool({ name, arguments: args }, { ...apiOver({ timers: {} }, []), agent }, {});
+	};
 	const cap = { cwd: "/", agentDir: "/", model: { promptCache: { short: 300 } } } as never;
 	assert.deepEqual(await ask("bash", { command: "npm run build && sleep 60" }), { block: sleepRefusal(60, cap) });
 	assert.match(sleepRefusal(60, cap), /timer\(seconds: 60, /);
 	assert.match(((await ask("bash", { command: "sleep 3600" })) as { block: string }).block, /tools would refuse it too/);
 	for (const command of ["sleep 5", "sleep 60 && curl localhost", "npm test"]) assert.equal(await ask("bash", { command }), undefined);
 	assert.equal(await ask("terminal", { command: "sleep 60" }), undefined);
+	assert.equal(await ask("bash", { command: "sleep 60" }, ["bash"]), undefined, "a helper without the timer tool");
 	const none = timersPart([], () => undefined);
 	assert.ok(!("hooks" in none), "without the timers thing there is no timer to use instead");
 });
