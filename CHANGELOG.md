@@ -8,6 +8,10 @@ All notable changes to this project will be documented in this file.
 <!-- Add your curated release notes here. -->
 <!-- USER-EDITABLE SECTION END -->
 
+### 💼 Other
+
+- A timer's wake says whether a run was going (closes #55) ([#58](https://github.com/cad0p/pi-heartbeat/pull/58))
+
 
 ## [0.1.0] - 2026-12-29
 
