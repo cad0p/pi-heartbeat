@@ -46,7 +46,7 @@ import {
 export type OpenTimers = () => OpenHarness | undefined;
 
 /** Where Pi Roam's own unit binds the person's pi files. */
-const agentDir = join(homedir(), ".config", "pi");
+export const agentDir = join(homedir(), ".config", "pi");
 
 /** The text a tool answers with. No tool here declares a structured output: a code mode script would then get that
  * object and never these words, and in the pi CLI it gets the words. */

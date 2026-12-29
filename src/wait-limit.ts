@@ -1,5 +1,6 @@
 /**
- * The longest wait a new timer or heartbeat may ask for, in the pi CLI, in Pi Roam and in bb (`pc/`).
+ * The longest wait a new timer or heartbeat may ask for, in the pi CLI, in Pi Roam and in bb (`pc/`), and the `sleep`
+ * a timer takes the place of, in the first two.
  *
  * `maxBackgroundWait` from @cad0p/pi-background-work is the line between background work, which a
  * session waits on, and scheduled work, which comes from outside. Timers and heartbeats are
@@ -100,5 +101,86 @@ export function waitRefusal(kind: "timer" | "heartbeat", seconds: number, place:
 	return (
 		`Refused: ${seconds}s is longer than ${describeCap(cap)}. ` +
 		`${subject} is background work, so it may not outlast that limit.${advice}`
+	);
+}
+
+/** Threshold in seconds — sleeps above this get blocked */
+const SLEEP_THRESHOLD = 5;
+
+/** Matches a segment that is SOLELY a sleep call (no operators). */
+const SOLE_SLEEP_PATTERN = /^\s*sleep\s+(\d+(?:\.\d+)?)\s*([smh]?)\s*$/;
+
+/**
+ * Parse sleep duration from a SINGLE command segment (no operators).
+ * Segment must be SOLELY a sleep command (whitespace OK).
+ * Pattern: /^\s*sleep\s+(\d+(?:\.\d+)?)\s*([smh]?)\s*$/
+ * Returns null if not a sole sleep.
+ */
+export function segmentSleepSeconds(segment: string): number | null {
+	const match = SOLE_SLEEP_PATTERN.exec(segment);
+	if (!match) return null;
+
+	const value = parseFloat(match[1]);
+	const unit = match[2] || "s";
+
+	if (unit === "m") return value * 60;
+	if (unit === "h") return value * 3600;
+	return value;
+}
+
+/**
+ * Returns sleep duration if the command's LAST segment is a sleep call.
+ * Splits on &&, ||, |, ; (simple split, best-effort, no quote handling).
+ * Trims and filters empty segments. Checks the last one.
+ * Returns null if sleep is not the trailing command (or no sleep).
+ */
+export function getTrailingSleepSeconds(command: string): number | null {
+	const segments = command
+		.split(/&&|\|\||[|;]/)
+		.map((s) => s.trim())
+		.filter((s) => s.length > 0);
+
+	if (segments.length === 0) return null;
+
+	const last = segments[segments.length - 1];
+	return segmentSleepSeconds(last);
+}
+
+/**
+ * The seconds of a sleep that would block the chat, or undefined for a command that may run. Only a sleep that is the
+ * LAST (or only) command counts: a leading `sleep 60 && curl something` is fine, a trailing `build && sleep 60` is not.
+ * Short ones (≤5s) are fine too: they're typically "wait for server to boot".
+ */
+export function longSleep(command: string): number | undefined {
+	const seconds = getTrailingSleepSeconds(command);
+	return seconds === null || seconds <= SLEEP_THRESHOLD ? undefined : seconds;
+}
+
+/** What an agent reads instead of `longSleep`'s sleep: the timer to set, or that no timer that long would be accepted either. */
+export function sleepRefusal(sleepSeconds: number, place: WaitPlace): string {
+	const header = `Blocked: \`sleep ${sleepSeconds}s\` blocks the chat — the user can't interact while waiting.`;
+	const footer = `Short sleeps (≤${SLEEP_THRESHOLD}s) are still allowed for things like waiting for a server to boot.`;
+	const cap = waitCap(place);
+
+	if (sleepSeconds > cap.limit) {
+		// Raising the setting helps only where the setting is what caps the wait.
+		const raise = cap.bound === "setting" ? ", or raise the setting if the long wait is intended" : "";
+		return (
+			`${header}\n\n` +
+			`That wait is longer than ${describeCap(cap)}. The \`timer\` and \`heartbeat\` tools would refuse it too, ` +
+			`so split it into waits of ${describeWait(cap.limit)} or less${raise}.\n\n` +
+			footer
+		);
+	}
+
+	// A timer at the sleep's length, never longer than the cap, so the suggestion is one the tool accepts.
+	const suggestion = Math.min(Math.ceil(sleepSeconds), cap.limit);
+	return (
+		`${header}\n\n` +
+		`Use the \`timer\` tool instead:\n` +
+		`  timer(seconds: ${suggestion}, message: "describe what you're waiting for and what to check")\n\n` +
+		`The timer returns immediately (non-blocking), then wakes you up after ${suggestion}s.\n` +
+		`For periodic checks, use \`heartbeat(action: "start", interval_seconds: ${Math.min(suggestion, 60)})\`.\n\n` +
+		footer
 	);
 }

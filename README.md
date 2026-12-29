@@ -202,7 +202,9 @@ This package also intercepts `sleep` in bash and blocks it only when `sleep` is 
 - `sleep 5 && npm start` → **allowed** (`sleep` is a startup delay before real work)
 - `sleep 3600` → **blocked** with the default 30-minute cap, and the message says the wait is over that cap, so `timer` would refuse it too
 
-Disable interception with:
+Pi Roam does the same, with the same words, in a chat that has the timers. bb doesn't.
+
+Disable interception in the CLI with:
 
 ```bash
 PI_SLEEP_INTERCEPTOR=0
