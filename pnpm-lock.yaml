@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@cad0p/pi-background-work':
-        specifier: 0.0.2-20261224.0
-        version: 0.0.2-20261224.0(@earendil-works/pi-coding-agent@0.84.1(supports-color@7.2.0)(ws@8.23.2)(zod@4.4.3))
+        specifier: 0.0.2-20261229.1
+        version: 0.0.2-20261229.1(@earendil-works/pi-coding-agent@0.84.1(supports-color@7.2.0)(ws@8.23.2)(zod@4.4.3))
     devDependencies:
       '@earendil-works/chord':
         specifier: 1.11.0
@@ -300,8 +300,8 @@ packages:
   '@borewit/text-codec@0.2.2':
     resolution: {integrity: sha512-DDaRehssg1aNrH4+2hnj1B7vnUGEjU6OIlyRdkMd0aUdIUvKXrJfXsy8LVtXAy7DRvYVluWbMspsRhz2lcW0mQ==}
 
-  '@cad0p/pi-background-work@0.0.2-20261224.0':
-    resolution: {integrity: sha512-Pp95s65d2A42JY+ZOlLgiKpiIF/X06dpwPyPx70gNB3Lwg5CvS9EE8TpxfFUFS4neDWoCRUJP84MEO83nbVMlg==}
+  '@cad0p/pi-background-work@0.0.2-20261229.1':
+    resolution: {integrity: sha512-VNn/FXKuphGGyvONX5clBpjHVkX0XF7iK4tk5qhI7+3URjHFUGodsyz3SXZDOyH4l+Na3l8OPMvoJJNk9RYsOg==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
       '@earendil-works/pi-coding-agent': '*'
@@ -3112,7 +3112,7 @@ snapshots:
 
   '@borewit/text-codec@0.2.2': {}
 
-  '@cad0p/pi-background-work@0.0.2-20261224.0(@earendil-works/pi-coding-agent@0.84.1(supports-color@7.2.0)(ws@8.23.2)(zod@4.4.3))':
+  '@cad0p/pi-background-work@0.0.2-20261229.1(@earendil-works/pi-coding-agent@0.84.1(supports-color@7.2.0)(ws@8.23.2)(zod@4.4.3))':
     dependencies:
       '@earendil-works/pi-coding-agent': 0.84.1(supports-color@7.2.0)(ws@8.23.2)(zod@4.4.3)
 
