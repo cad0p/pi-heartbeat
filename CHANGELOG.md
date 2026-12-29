@@ -32,4 +32,8 @@ All notable changes to this project will be documented in this file.
 - *(tools)* Refuse timers and heartbeats longer than maxBackgroundWait (closes #29) ([#31](https://github.com/cad0p/pi-heartbeat/pull/31))
 - *(guards)* Drop the system prompt injection (closes #33) ([#34](https://github.com/cad0p/pi-heartbeat/pull/34))
 
+### 💼 Other
+
+- The package carries the Pi Roam timer plugin (closes #45)
+
 
