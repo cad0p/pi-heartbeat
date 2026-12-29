@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { TimerManager } from "../../src/timer-manager.js";
+import { TIMER_ID_MAX_LENGTH, TimerManager } from "../../src/timer-manager.js";
 
 // Minimal mock of ExtensionAPI — just sendMessage
 function createMockPi() {
@@ -50,16 +50,23 @@ describe("TimerManager", () => {
 			expect(id).toBe("my-timer");
 		});
 
-		it("replaces timer with same ID", () => {
+		it("refuses an ID that is armed, and the armed timer goes on", () => {
 			manager.setTimer(10, "old", "build-check");
-			manager.setTimer(20, "new", "build-check");
+			expect(() => manager.setTimer(20, "new", "build-check")).toThrow(
+				"a timer [build-check] is armed here already: cancel it first, or give another id",
+			);
 
-			vi.advanceTimersByTime(10_000);
-			expect(mockPi.sendMessage).not.toHaveBeenCalled();
-
-			vi.advanceTimersByTime(10_000);
+			vi.advanceTimersByTime(20_000);
 			expect(mockPi.sendMessage).toHaveBeenCalledOnce();
-			expect(mockPi.sendMessage.mock.calls[0][0].content).toContain("new");
+			expect(mockPi.sendMessage.mock.calls[0][0].content).toContain("old");
+		});
+
+		it("takes an ID again once its timer fired or was cancelled", () => {
+			manager.setTimer(10, "first", "build-check");
+			vi.advanceTimersByTime(10_000);
+			manager.setTimer(10, "second", "build-check");
+			manager.cancelTimer("build-check");
+			expect(manager.setTimer(10, "third", "build-check")).toBe("build-check");
 		});
 
 		it("cancels a timer by ID", () => {
@@ -72,6 +79,35 @@ describe("TimerManager", () => {
 
 		it("returns false for non-existent timer cancellation", () => {
 			expect(manager.cancelTimer("nope")).toBe(false);
+		});
+
+		it("refuses an id whose timer:<id> the background-work consumer cannot list", () => {
+			expect(() => manager.setTimer(10, "x", "\u{1F680}".repeat(200))).toThrow(/at most 250 are allowed/);
+			expect(manager.getActiveTimerIds()).toEqual([]);
+		});
+
+		it("accepts the largest listable ids: 250 UTF-16 units, astral or not", () => {
+			const astral = "\u{1F680}".repeat(125);
+			expect(astral.length).toBe(250);
+			manager.setTimer(10, "a", astral);
+			manager.setTimer(20, "b", "b".repeat(200));
+			expect(manager.getActiveTimerIds()).toEqual([astral, "b".repeat(200)]);
+		});
+
+		it("refuses 251 units, one past the consumer's budget, even when the tool's limit admits the id", () => {
+			// 251 UTF-16 units but only 126 grapheme clusters: the pinned schema's maxLength counts grapheme
+			// clusters, so the tool passes this id and the manager is the only layer that can keep the item
+			// inside 256 units.
+			const id = "\u{1F680}".repeat(125) + "b";
+			expect(id.length).toBe(251);
+
+			expect(() => manager.setTimer(10, "x", id)).toThrow("Timer id is 251 UTF-16 units long; at most 250 are allowed");
+			// The tool's limit is the constant, and the sentence names no measure: it must stay true whether the
+			// schema library counts clusters (the pinned 1.3.7) or code points (1.3.37+).
+			expect(() => manager.setTimer(10, "x", id)).toThrow(
+				`The tool's ${TIMER_ID_MAX_LENGTH} limit is counted by the schema library that compiles it, which is not the same as UTF-16 units`,
+			);
+			expect(manager.getActiveTimerIds()).toEqual([]);
 		});
 
 		it("lists active timer IDs", () => {

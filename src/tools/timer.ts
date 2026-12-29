@@ -4,23 +4,25 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
-import type { TimerManager } from "../timer-manager.js";
+import { TIMER_ID_MAX_LENGTH, TIMER_ID_PATTERN, type TimerManager } from "../timer-manager.js";
+import { LONGEST_WAIT, waitRefusal } from "../wait-limit.js";
+import { TOOLS } from "../words.js";
 
 export function registerTimerTool(pi: ExtensionAPI, manager: TimerManager): void {
 	pi.registerTool({
-		name: "timer",
+		name: TOOLS.timer,
 		label: "Timer",
 		description:
 			"Set a non-blocking timer. Returns immediately — you go idle and the user can chat. " +
 			"When the timer fires, you get woken up with the message. " +
 			"Use this instead of `sleep` when you need to wait for something " +
 			"(build completion, deployment, polling intervals, etc.). " +
-			"You can set multiple timers simultaneously.",
+			"You can set multiple timers simultaneously. " +
+			`A timer may not wait longer than ${LONGEST_WAIT}.`,
 		parameters: Type.Object({
 			seconds: Type.Number({
 				description: "Delay in seconds before waking up",
 				minimum: 1,
-				maximum: 3600,
 			}),
 			message: Type.String({
 				description:
@@ -29,12 +31,20 @@ export function registerTimerTool(pi: ExtensionAPI, manager: TimerManager): void
 			}),
 			id: Type.Optional(
 				Type.String({
-					description: "Optional timer ID for cancellation. Auto-generated if omitted.",
+					description:
+						"Optional timer ID for cancellation. Auto-generated if omitted. " +
+						"Refused while a timer with this ID is armed.",
+					maxLength: TIMER_ID_MAX_LENGTH,
+					pattern: TIMER_ID_PATTERN,
 				}),
 			),
 		}),
 
-		async execute(_toolCallId, params) {
+		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+			const refusal = waitRefusal("timer", params.seconds, { cwd: ctx.cwd, model: ctx.model });
+			if (refusal !== undefined) {
+				throw new Error(refusal);
+			}
 			const timerId = manager.setTimer(params.seconds, params.message, params.id);
 
 			return {

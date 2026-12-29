@@ -10,7 +10,7 @@ description: >-
 
 # Heartbeat & Timer Tools
 
-2 tools for non-blocking waiting. Stop using `sleep` — it blocks the chat.
+Tools for non-blocking waiting. Stop using `sleep` — it blocks the chat.
 
 ## Tools
 
@@ -18,6 +18,7 @@ description: >-
 |------|---------|
 | `timer` | One-shot "wake me up in N seconds" with a context message |
 | `heartbeat` | Periodic "ping me every N seconds" (start/stop/status) |
+| `cancel_timer` | Take back a timer by its id, for one to set it anew |
 
 ## When to Use
 
@@ -44,7 +45,7 @@ timer(seconds: 60, message: "Check if build #42 finished — run gh run view 42"
 - Returns immediately with timer ID
 - Multiple timers can be active simultaneously
 - Optional `id` parameter for named timers (enables cancellation)
-- Max 3600 seconds (1 hour)
+- Max: what keeps the model's prompt cache, 30 minutes for most models
 
 ## Heartbeat
 
@@ -55,8 +56,24 @@ heartbeat(action: "stop")
 ```
 
 - Only one heartbeat active at a time (starting a new one stops the previous)
-- Min interval: 10 seconds
+- Min interval: 10 seconds; max as for `timer`
 - Tracks tick count for monitoring duration
+
+## Surviving a restart
+
+Timers and the heartbeat are written to the session, so a new pi process picks them up after a crash, a `kill -9` or a reboot:
+
+- a timer still due is re-armed for its remaining time, counted from when it was armed
+- a timer that came due while pi was not running wakes you once, saying how late it is:
+
+  ```text
+  ⏰ timer-27 fired 35 min late (due 14:05; pi was not running): check CI
+  ```
+
+  Several arrive in one message, one line each, oldest first. There is no age bound: the agent sees the timer is stale and decides. The user can press Esc to stop that turn.
+- the heartbeat resumes with one catch-up ping if a tick was missed, then its normal interval from the last tick it recorded. The number continues; the tick count picks up where it left off after a `/reload`, and after a crash from the last tick the session recorded
+
+Replacing the session (`new`, `resume`, `/fork`) clears the timers and heartbeat that process was holding, and a second pi process on the same session cannot cancel yours. A quit (`/quit`, Ctrl+C, SIGTERM) keeps them, so reopening the session re-arms them like a crash: stop the heartbeat or cancel the timer first if it should not come back. A `/fork` starts with no timers of its own.
 
 ## Commands
 

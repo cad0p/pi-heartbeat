@@ -1,0 +1,44 @@
+/* Elanor's tokens only. */
+.line {
+	min-block-size: 24px;
+	max-inline-size: 100%;
+	margin: 0;
+	padding: 0 var(--semantic-dimension-space-padding-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+
+button.line {
+	cursor: pointer;
+}
+
+button.line:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+/* Elanor's button in its normal size; under a finger, a target of 44px. */
+@media (pointer: coarse), (max-width: 480px) {
+	.cancel {
+		min-block-size: 44px;
+	}
+}
+
+.label {
+	font-variant-numeric: tabular-nums;
+}
+
+.message {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.none {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+}
