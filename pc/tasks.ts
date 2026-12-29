@@ -13,8 +13,9 @@
 //
 // A TURN ALREADY RUNNING: the input is admitted with whenBusy "steer", so the agent
 // reads it after the tools it runs now, as in the pi CLI (pi.sendMessage with
-// triggerTurn steers a busy agent), and it is never dropped (Durable's admission
-// modes; a person's Stop keeps a plugin's input queued, docs/sessions.md:324).
+// triggerTurn steers a busy agent). A person's Stop before that keeps it queued
+// (docs/sessions.md:324); one after it ends the run that had read it, and the wake
+// stays in the chat for the next run.
 import { inputDraft, type InputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { defineDoc, defineTask, type TaskId } from "@earendil-works/pi-roam/v1/worker";
 import { changed } from "./changed.ts";
