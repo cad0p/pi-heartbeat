@@ -20,6 +20,8 @@ export type Wait = {
 	readonly dueAt: number;
 	/** What the cross does, in words; null: this person may not. */
 	readonly cancel: string | null;
+	/** A press on the cross is on its way. */
+	readonly pending: boolean;
 	/** Why the last press on the cross changed nothing. */
 	readonly refused: string | null;
 };

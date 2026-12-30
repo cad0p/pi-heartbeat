@@ -93,7 +93,8 @@ function Timers({ conversation, reader, stopper, changes, place }: TimersProps) 
 	/** What is armed, and how far the worker's clock is ahead of this page's. */
 	const [list, setList] = useState<List & { readonly ahead: number }>();
 	const [said, setSaid] = useState<string>();
-	const [refused, setRefused] = useState<{ readonly id: string; readonly why: string }>();
+	/** The row whose cross was pressed last, until the answer is there; `why`: nothing changed. */
+	const [press, setPress] = useState<Press>();
 
 	useEffect(() => {
 		let current = true;
@@ -128,14 +129,14 @@ function Timers({ conversation, reader, stopper, changes, place }: TimersProps) 
 		};
 	}, [stopper, conversation, act, open, t]);
 
-	const rows = useMemo(() => list && rowsOf(list, t, stopper !== undefined, refused), [list, stopper, t, refused]);
+	const rows = useMemo(() => list && rowsOf(list, t, stopper !== undefined, press), [list, stopper, t, press]);
 	useShow(place, rows);
 	usePressed(place, (id) => {
 		if (stopper === undefined) return;
-		setRefused(undefined);
+		setPress({ id });
 		const what: Cancel = id === HEARTBEAT ? { kind: "heartbeat", id: "" } : { kind: "timer", id: id.slice(TIMER.length) };
 		void act((ctx) => stopper.cancel({ conversation, ...what }, ctx)).then((result) => {
-			if (result.kind === "failed") setRefused({ id, why: result.error });
+			setPress(result.kind === "failed" ? { id, why: result.error } : undefined);
 		});
 	});
 	const above = useShownAbove(place);
@@ -204,6 +205,8 @@ function Timers({ conversation, reader, stopper, changes, place }: TimersProps) 
 	);
 }
 
+type Press = { readonly id: string; readonly why?: string };
+
 const HEARTBEAT = "heartbeat";
 /** Before a timer's own id, which could be "heartbeat" too. */
 const TIMER = "timer:";
@@ -213,13 +216,18 @@ function rowsOf(
 	{ timers, heartbeat, ahead }: List & { readonly ahead: number },
 	t: Translator<typeof messages.namespace, MessagesOf<typeof messages>>,
 	may: boolean,
-	refused: { readonly id: string; readonly why: string } | undefined,
+	press: Press | undefined,
 ): readonly Wait[] {
-	const why = (id: string) => (refused?.id === id ? refused.why : null);
+	const cross = (id: string, words: string) => ({
+		id,
+		cancel: may ? words : null,
+		pending: press?.id === id && press.why === undefined,
+		refused: press?.id === id ? (press.why ?? null) : null,
+	});
 	const rows: Wait[] = timers
 		.toSorted((a, b) => a.dueAt - b.dueAt)
 		.map(({ id, dueAt, message }) => ({
-			id: TIMER + id,
+			...cross(TIMER + id, t("cancelTimer")),
 			kind: "timer",
 			name: t("timer"),
 			names: t("timers"),
@@ -227,12 +235,10 @@ function rowsOf(
 			title: message,
 			note: t("wakes"),
 			dueAt: dueAt - ahead,
-			cancel: may ? t("cancelTimer") : null,
-			refused: why(TIMER + id),
 		}));
 	if (heartbeat !== undefined) {
 		rows.push({
-			id: HEARTBEAT,
+			...cross(HEARTBEAT, t("stopHeartbeat")),
 			kind: "heartbeat",
 			name: t("heartbeat"),
 			names: t("heartbeats"),
@@ -240,8 +246,6 @@ function rowsOf(
 			title: heartbeat.message,
 			note: t("every", remaining(heartbeat.intervalSeconds * 1000, 0)),
 			dueAt: heartbeat.nextAt - ahead,
-			cancel: may ? t("stopHeartbeat") : null,
-			refused: why(HEARTBEAT),
 		});
 	}
 	return rows;
