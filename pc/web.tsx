@@ -1,13 +1,16 @@
 /**
- * Pi Roam's page: what is armed in this chat, in one line under the message box as in the pi CLI's footer. A press
- * opens the list, with a cancel for each. /cancel-timer does what it does in the CLI; alone, it opens the list.
+ * Pi Roam's page: what is armed in this chat, as rows for the block above the message box where a chat's agents stand
+ * (cad0p/pi-subagents-tintinweb draws it). Where nothing draws them, one line under the message box as in the pi CLI's
+ * footer; a press opens the list, with a cancel for each. /cancel-timer does what it does in the CLI; alone, it opens
+ * the list.
  */
-import { Button } from "@earendil-works/elanor-react";
-import { defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
+import { Button, Notice } from "@earendil-works/elanor-react";
+import { defineFacet, type MessagesOf, type SessionId, Translations, type Translator } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 import {
 	type Access,
+	createPortal,
 	ErrorLine,
 	RowList,
 	SheetFrame,
@@ -18,7 +21,8 @@ import {
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ComposerButtonProps, composerPart, type TextSourceProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { usePressed, useShow, useShownAbove, type Wait } from "./above.ts";
 import { composeFooterText } from "./footer.ts";
 import { messages, pcTimersPlugin } from "./plugin.ts";
 import { TimersRemote } from "./remote.ts";
@@ -67,7 +71,8 @@ function Held({ session, conversation }: { readonly session: SessionId; readonly
 	if (hold.kind !== "ready") return null;
 	const { can, data } = hold.held;
 	if (!can.read) return null;
-	return <Timers changes={data.changes} conversation={conversation} reader={can.read} stopper={can.stop} />;
+	const place = `${session}/${conversation}`;
+	return <Timers changes={data.changes} conversation={conversation} place={place} reader={can.read} stopper={can.stop} />;
 }
 
 type TimersProps = {
@@ -75,9 +80,11 @@ type TimersProps = {
 	readonly reader: Reader;
 	readonly stopper: Stopper | undefined;
 	readonly changes: number;
+	/** Which chat's block the rows go to. */
+	readonly place: string;
 };
 
-function Timers({ conversation, reader, stopper, changes }: TimersProps) {
+function Timers({ conversation, reader, stopper, changes, place }: TimersProps) {
 	const { t } = useMessages(messages);
 	const { overlap: read } = useAction(reader);
 	const { overlap: act, pending, error } = useAction(stopper);
@@ -86,6 +93,7 @@ function Timers({ conversation, reader, stopper, changes }: TimersProps) {
 	/** What is armed, and how far the worker's clock is ahead of this page's. */
 	const [list, setList] = useState<List & { readonly ahead: number }>();
 	const [said, setSaid] = useState<string>();
+	const [refused, setRefused] = useState<{ readonly id: string; readonly why: string }>();
 
 	useEffect(() => {
 		let current = true;
@@ -120,6 +128,18 @@ function Timers({ conversation, reader, stopper, changes }: TimersProps) {
 		};
 	}, [stopper, conversation, act, open, t]);
 
+	const rows = useMemo(() => list && rowsOf(list, t, stopper !== undefined, refused), [list, stopper, t, refused]);
+	useShow(place, rows);
+	usePressed(place, (id) => {
+		if (stopper === undefined) return;
+		setRefused(undefined);
+		const what: Cancel = id === HEARTBEAT ? { kind: "heartbeat", id: "" } : { kind: "timer", id: id.slice(TIMER.length) };
+		void act((ctx) => stopper.cancel({ conversation, ...what }, ctx)).then((result) => {
+			if (result.kind === "failed") setRefused({ id, why: result.error });
+		});
+	});
+	const above = useShownAbove(place);
+
 	const timers = list?.timers ?? [];
 	const heartbeat = list?.heartbeat;
 	const now = useNow(timers.length > 0 || heartbeat !== undefined) + (list?.ahead ?? 0);
@@ -141,11 +161,18 @@ function Timers({ conversation, reader, stopper, changes }: TimersProps) {
 		);
 	return (
 		<>
-			{said !== undefined ? (
+			{said !== undefined && above ? (
+				createPortal(
+					<Notice.Root className={styles.said} data-pc-timers-said="" live semantic="information">
+						<Notice.Title>{said}</Notice.Title>
+					</Notice.Root>,
+					document.body,
+				)
+			) : said !== undefined ? (
 				<span className={styles.line} data-pc-timers-said="" role="status">
 					{said}
 				</span>
-			) : line !== undefined ? (
+			) : line !== undefined && !above ? (
 				<button className={styles.line} data-pc-timers="" onClick={() => open(SHEET)} type="button">
 					{line}
 				</button>
@@ -175,6 +202,49 @@ function Timers({ conversation, reader, stopper, changes }: TimersProps) {
 			) : null}
 		</>
 	);
+}
+
+const HEARTBEAT = "heartbeat";
+/** Before a timer's own id, which could be "heartbeat" too. */
+const TIMER = "timer:";
+
+/** The next timer first; the heartbeat keeps its place under them, so its beats move no row. */
+function rowsOf(
+	{ timers, heartbeat, ahead }: List & { readonly ahead: number },
+	t: Translator<typeof messages.namespace, MessagesOf<typeof messages>>,
+	may: boolean,
+	refused: { readonly id: string; readonly why: string } | undefined,
+): readonly Wait[] {
+	const why = (id: string) => (refused?.id === id ? refused.why : null);
+	const rows: Wait[] = timers
+		.toSorted((a, b) => a.dueAt - b.dueAt)
+		.map(({ id, dueAt, message }) => ({
+			id: TIMER + id,
+			kind: "timer",
+			name: t("timer"),
+			names: t("timers"),
+			icon: "timer",
+			title: message,
+			note: t("wakes"),
+			dueAt: dueAt - ahead,
+			cancel: may ? t("cancelTimer") : null,
+			refused: why(TIMER + id),
+		}));
+	if (heartbeat !== undefined) {
+		rows.push({
+			id: HEARTBEAT,
+			kind: "heartbeat",
+			name: t("heartbeat"),
+			names: t("heartbeats"),
+			icon: "heartbeat",
+			title: heartbeat.message,
+			note: t("every", remaining(heartbeat.intervalSeconds * 1000, 0)),
+			dueAt: heartbeat.nextAt - ahead,
+			cancel: may ? t("stopHeartbeat") : null,
+			refused: why(HEARTBEAT),
+		});
+	}
+	return rows;
 }
 
 /** This page's clock, drawn again each second while something counts down. */
