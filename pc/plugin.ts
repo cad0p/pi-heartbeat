@@ -18,5 +18,7 @@ export const messages = pcTimersPlugin.messages({
 		wakes: "Wakes this chat",
 		every: (time: string) => `Every ${time}`,
 		mayNot: "You can't cancel timers in this chat.",
+		couldNot: (why: string) => `Couldn't cancel. ${why}`,
+		reload: "Reload the page.",
 	},
 });
