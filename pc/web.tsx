@@ -102,8 +102,8 @@ function Timers({ conversation, reader, stopper, changes, place }: TimersProps) 
 	/** What is armed, and how far the worker's clock is ahead of this page's. */
 	const [list, setList] = useState<List & { readonly ahead: number }>();
 	const [said, setSaid] = useState<string>();
-	/** The row whose cross was pressed last, until the answer is there; `why`: nothing changed. */
-	const [press, setPress] = useState<Press>();
+	/** The rows whose cross was pressed, each until its answer is there; `why`: nothing changed. */
+	const [presses, setPresses] = useState<Presses>({});
 	/** Why the list's last cancel changed nothing. */
 	const [refused, setRefused] = useState<string>();
 
@@ -162,12 +162,14 @@ function Timers({ conversation, reader, stopper, changes, place }: TimersProps) 
 		};
 	}, [ask, open]);
 
-	const rows = useMemo(() => list && rowsOf(list, t, stopper !== undefined, press), [list, stopper, t, press]);
+	const rows = useMemo(() => list && rowsOf(list, t, stopper !== undefined, presses), [list, stopper, t, presses]);
 	useShow(place, rows);
 	usePressed(place, (id) => {
-		setPress({ id });
+		setPresses((before) => ({ ...before, [id]: {} }));
 		const what: Cancel = id === HEARTBEAT ? { kind: "heartbeat", id: "" } : { kind: "timer", id: id.slice(TIMER.length) };
-		void ask(what).then((result) => setPress("why" in result ? { id, why: result.why } : undefined));
+		void ask(what).then((result) =>
+			setPresses(({ [id]: _, ...others }) => ("why" in result ? { ...others, [id]: { why: result.why } } : others)),
+		);
 	});
 	const above = useShownAbove(place);
 
@@ -246,7 +248,8 @@ function without(list: List & { readonly ahead: number }, { kind, id }: Cancel):
 	};
 }
 
-type Press = { readonly id: string; readonly why?: string };
+/** By row. */
+type Presses = Readonly<Partial<Record<string, { readonly why?: string }>>>;
 
 const HEARTBEAT = "heartbeat";
 /** Before a timer's own id, which could be "heartbeat" too. */
@@ -257,13 +260,13 @@ function rowsOf(
 	{ timers, heartbeat, ahead }: List & { readonly ahead: number },
 	t: Translator<typeof messages.namespace, MessagesOf<typeof messages>>,
 	may: boolean,
-	press: Press | undefined,
+	presses: Presses,
 ): readonly Wait[] {
 	const cross = (id: string, words: string) => ({
 		id,
 		cancel: may ? words : null,
-		pending: press?.id === id && press.why === undefined,
-		refused: press?.id === id ? (press.why ?? null) : null,
+		pending: presses[id] !== undefined && presses[id].why === undefined,
+		refused: presses[id]?.why ?? null,
 	});
 	const rows: Wait[] = timers
 		.toSorted((a, b) => a.dueAt - b.dueAt)
