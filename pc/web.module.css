@@ -21,6 +21,20 @@ button.line:hover {
 	color: var(--semantic-color-text-primary);
 }
 
+/* The answer to /cancel-timer where no line is drawn: over the page, so the message box stays where it is. */
+.said {
+	position: fixed;
+	inset-inline: 0;
+	inset-block-end: max(
+		var(--semantic-dimension-space-padding-large),
+		var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+	);
+	z-index: var(--semantic-number-layer-overlay);
+	inline-size: fit-content;
+	margin-inline: auto;
+	box-shadow: var(--semantic-shadow-popup);
+}
+
 /* Elanor's button in its normal size; under a finger, a target of 44px. */
 @media (pointer: coarse), (max-width: 480px) {
 	.cancel {

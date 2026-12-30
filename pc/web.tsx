@@ -1,13 +1,23 @@
 /**
- * Pi Roam's page: what is armed in this chat, in one line under the message box as in the pi CLI's footer. A press
- * opens the list, with a cancel for each. /cancel-timer does what it does in the CLI; alone, it opens the list.
+ * Pi Roam's page: what is armed in this chat, as rows for the block above the message box where a chat's agents stand
+ * (cad0p/pi-subagents-tintinweb draws it). Where nothing draws them, one line under the message box as in the pi CLI's
+ * footer; a press opens the list, with a cancel for each. /cancel-timer does what it does in the CLI; alone, it opens
+ * the list.
  */
-import { Button } from "@earendil-works/elanor-react";
-import { defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
+import { Button, Notice } from "@earendil-works/elanor-react";
+import {
+	defineFacet,
+	type MessagesOf,
+	type SessionId,
+	Translations,
+	type Translator,
+	withAbortSignal,
+} from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 import {
 	type Access,
+	createPortal,
 	ErrorLine,
 	RowList,
 	SheetFrame,
@@ -18,7 +28,8 @@ import {
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ComposerButtonProps, composerPart, type TextSourceProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePressed, useShow, useShownAbove, type Wait } from "./above.ts";
 import { composeFooterText } from "./footer.ts";
 import { messages, pcTimersPlugin } from "./plugin.ts";
 import { TimersRemote } from "./remote.ts";
@@ -29,6 +40,8 @@ const CHANGES = ["changes"] as const;
 const SHEET = "timers";
 /** How long the answer to /cancel-timer stands in the line's place. */
 const SAID_MS = 5_000;
+/** A cancel with no answer after this long is called off and says so: while its worker is replaced a call can wait for good. */
+const ANSWER_MS = 10_000;
 
 type Reader = Access<typeof TimersRemote, "read">;
 type Stopper = Access<typeof TimersRemote, "stop">;
@@ -67,7 +80,8 @@ function Held({ session, conversation }: { readonly session: SessionId; readonly
 	if (hold.kind !== "ready") return null;
 	const { can, data } = hold.held;
 	if (!can.read) return null;
-	return <Timers changes={data.changes} conversation={conversation} reader={can.read} stopper={can.stop} />;
+	const place = `${session}/${conversation}`;
+	return <Timers changes={data.changes} conversation={conversation} place={place} reader={can.read} stopper={can.stop} />;
 }
 
 type TimersProps = {
@@ -75,17 +89,23 @@ type TimersProps = {
 	readonly reader: Reader;
 	readonly stopper: Stopper | undefined;
 	readonly changes: number;
+	/** Which chat's block the rows go to. */
+	readonly place: string;
 };
 
-function Timers({ conversation, reader, stopper, changes }: TimersProps) {
+function Timers({ conversation, reader, stopper, changes, place }: TimersProps) {
 	const { t } = useMessages(messages);
 	const { overlap: read } = useAction(reader);
-	const { overlap: act, pending, error } = useAction(stopper);
+	const { overlap: act, pending } = useAction(stopper);
 	const sheet = useSheet();
 	const { open } = sheet;
 	/** What is armed, and how far the worker's clock is ahead of this page's. */
 	const [list, setList] = useState<List & { readonly ahead: number }>();
 	const [said, setSaid] = useState<string>();
+	/** The rows whose cross was pressed, each until its answer is there; `why`: nothing changed. */
+	const [presses, setPresses] = useState<Presses>({});
+	/** Why the list's last cancel changed nothing. */
+	const [refused, setRefused] = useState<string>();
 
 	useEffect(() => {
 		let current = true;
@@ -98,6 +118,30 @@ function Timers({ conversation, reader, stopper, changes }: TimersProps) {
 		};
 	}, [reader, conversation, changes, read]);
 
+	/** Cancels `what`: the worker's answer, or in words why nothing changed. */
+	const ask = useCallback(
+		async (what: Cancel): Promise<{ readonly answer: string } | { readonly why: string }> => {
+			if (stopper === undefined) return { why: t("mayNot") };
+			const late = new AbortController();
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const result = await Promise.race([
+				act((ctx) => stopper.cancel({ conversation, ...what }, withAbortSignal(late.signal, ctx))),
+				new Promise<undefined>((resolve) => {
+					timer = setTimeout(() => resolve(undefined), ANSWER_MS);
+				}),
+			]);
+			clearTimeout(timer);
+			if (result?.kind === "done") {
+				// Off the page with the answer, also when the news of the change never comes.
+				setList((before) => before && without(before, what));
+				return { answer: result.value };
+			}
+			late.abort();
+			return { why: result === undefined ? t("noAnswer") : t("couldNot", result.error) };
+		},
+		[stopper, conversation, act, t],
+	);
+
 	useEffect(() => {
 		if (said === undefined) return;
 		const timer = setTimeout(() => setSaid(undefined), SAID_MS);
@@ -108,17 +152,26 @@ function Timers({ conversation, reader, stopper, changes }: TimersProps) {
 		const typed: Typed = async (args) => {
 			const target = cancelTarget(args);
 			if (target.kind === "list") return open(SHEET);
-			if (stopper === undefined) throw new Error(t("mayNot"));
-			const id = target.kind === "timer" ? target.id : "";
-			const result = await act((ctx) => stopper.cancel({ conversation, kind: target.kind, id }, ctx));
-			if (result.kind === "failed") throw new Error(result.error);
-			if (result.kind === "done") setSaid(result.value);
+			const result = await ask({ kind: target.kind, id: target.kind === "timer" ? target.id : "" });
+			if ("why" in result) throw new Error(result.why);
+			setSaid(result.answer);
 		};
 		chats.add(typed);
 		return () => {
 			chats.delete(typed);
 		};
-	}, [stopper, conversation, act, open, t]);
+	}, [ask, open]);
+
+	const rows = useMemo(() => list && rowsOf(list, t, stopper !== undefined, presses), [list, stopper, t, presses]);
+	useShow(place, rows);
+	usePressed(place, (id) => {
+		setPresses((before) => ({ ...before, [id]: {} }));
+		const what: Cancel = id === HEARTBEAT ? { kind: "heartbeat", id: "" } : { kind: "timer", id: id.slice(TIMER.length) };
+		void ask(what).then((result) =>
+			setPresses(({ [id]: _, ...others }) => ("why" in result ? { ...others, [id]: { why: result.why } } : others)),
+		);
+	});
+	const above = useShownAbove(place);
 
 	const timers = list?.timers ?? [];
 	const heartbeat = list?.heartbeat;
@@ -134,25 +187,35 @@ function Timers({ conversation, reader, stopper, changes }: TimersProps) {
 				className={styles.cancel}
 				disabled={pending}
 				hierarchy="secondary"
-				onClick={() => void act((ctx) => stopper.cancel({ conversation, ...what }, ctx))}
+				onClick={() => {
+					setRefused(undefined);
+					void ask(what).then((result) => setRefused("why" in result ? result.why : undefined));
+				}}
 			>
 				{t("cancel")}
 			</Button>
 		);
 	return (
 		<>
-			{said !== undefined ? (
+			{said !== undefined && above ? (
+				createPortal(
+					<Notice.Root className={styles.said} data-pc-timers-said="" live semantic="information">
+						<Notice.Title>{said}</Notice.Title>
+					</Notice.Root>,
+					document.body,
+				)
+			) : said !== undefined ? (
 				<span className={styles.line} data-pc-timers-said="" role="status">
 					{said}
 				</span>
-			) : line !== undefined ? (
+			) : line !== undefined && !above ? (
 				<button className={styles.line} data-pc-timers="" onClick={() => open(SHEET)} type="button">
 					{line}
 				</button>
 			) : null}
 			{sheet.isOpen(SHEET) ? (
 				<SheetFrame onClose={sheet.close} title={t("kindTitle")}>
-					{error === undefined ? null : <ErrorLine text={error} />}
+					{refused === undefined ? null : <ErrorLine text={refused} />}
 					{line === undefined ? <p className={styles.none}>{armedLine([], undefined)}</p> : null}
 					<RowList>
 						{heartbeat === undefined ? null : (
@@ -175,6 +238,61 @@ function Timers({ conversation, reader, stopper, changes }: TimersProps) {
 			) : null}
 		</>
 	);
+}
+
+function without(list: List & { readonly ahead: number }, { kind, id }: Cancel): List & { readonly ahead: number } {
+	return {
+		...list,
+		timers: kind === "heartbeat" ? list.timers : list.timers.filter((timer) => kind === "timer" && timer.id !== id),
+		heartbeat: kind === "timer" ? list.heartbeat : undefined,
+	};
+}
+
+/** By row. */
+type Presses = Readonly<Partial<Record<string, { readonly why?: string }>>>;
+
+const HEARTBEAT = "heartbeat";
+/** Before a timer's own id, which could be "heartbeat" too. */
+const TIMER = "timer:";
+
+/** The next timer first; the heartbeat keeps its place under them, so its beats move no row. */
+function rowsOf(
+	{ timers, heartbeat, ahead }: List & { readonly ahead: number },
+	t: Translator<typeof messages.namespace, MessagesOf<typeof messages>>,
+	may: boolean,
+	presses: Presses,
+): readonly Wait[] {
+	const cross = (id: string, words: string) => ({
+		id,
+		cancel: may ? words : null,
+		pending: presses[id] !== undefined && presses[id].why === undefined,
+		refused: presses[id]?.why ?? null,
+	});
+	const rows: Wait[] = timers
+		.toSorted((a, b) => a.dueAt - b.dueAt)
+		.map(({ id, dueAt, message }) => ({
+			...cross(TIMER + id, t("cancelTimer")),
+			kind: "timer",
+			name: t("timer"),
+			names: t("timers"),
+			icon: "timer",
+			title: message,
+			note: t("wakes"),
+			dueAt: dueAt - ahead,
+		}));
+	if (heartbeat !== undefined) {
+		rows.push({
+			...cross(HEARTBEAT, t("stopHeartbeat")),
+			kind: "heartbeat",
+			name: t("heartbeat"),
+			names: t("heartbeats"),
+			icon: "heartbeat",
+			title: heartbeat.message,
+			note: t("every", remaining(heartbeat.intervalSeconds * 1000, 0)),
+			dueAt: heartbeat.nextAt - ahead,
+		});
+	}
+	return rows;
 }
 
 /** This page's clock, drawn again each second while something counts down. */
