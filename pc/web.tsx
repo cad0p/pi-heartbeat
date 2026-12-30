@@ -137,7 +137,7 @@ function Timers({ conversation, reader, stopper, changes, place }: TimersProps) 
 				return { answer: result.value };
 			}
 			late.abort();
-			return { why: t("couldNot", result?.error || t("reload")) };
+			return { why: result === undefined ? t("noAnswer") : t("couldNot", result.error) };
 		},
 		[stopper, conversation, act, t],
 	);

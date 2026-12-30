@@ -19,6 +19,6 @@ export const messages = pcTimersPlugin.messages({
 		every: (time: string) => `Every ${time}`,
 		mayNot: "You can't cancel timers in this chat.",
 		couldNot: (why: string) => `Couldn't cancel. ${why}`,
-		reload: "Reload the page.",
+		noAnswer: "No answer yet. Reload the page to see if it was cancelled.",
 	},
 });
