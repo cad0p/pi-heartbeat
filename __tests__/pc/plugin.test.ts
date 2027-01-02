@@ -304,6 +304,7 @@ test("row 6: the visible words are the pi CLI's (start, status, stop, no heartbe
 	};
 	const harness = {
 		durable: {
+			conversation: async () => ({ id: 1 }),
 			snapshot: async () => held,
 			abortTask: async () => undefined,
 		},
@@ -319,7 +320,13 @@ test("row 6: the visible words are the pi CLI's (start, status, stop, no heartbe
 	);
 	assert.equal((await text({ action: "start", interval_seconds: 300, message: "check" })).startsWith("Heartbeat #4 started — pinging every 300s. Message: \"check\"."), true);
 	assert.equal(await text({ action: "stop" }), "Heartbeat #3 stopped after 4 ticks.");
-	const quiet = { durable: { snapshot: async () => ({ timers: { "timer-1": held.timers["timer-1"] } }), abortTask: async () => undefined } };
+	const quiet = {
+		durable: {
+			conversation: async () => ({ id: 1 }),
+			snapshot: async () => ({ timers: { "timer-1": held.timers["timer-1"] } }),
+			abortTask: async () => undefined,
+		},
+	};
 	const quietTool = heartbeatTool(() => quiet as never);
 	const quietAnswer = (await quietTool.execute({ action: "status" }, apiOver({ timers: {} }, []) as never, {} as never)) as {
 		output: Array<{ text: string }>;
@@ -333,6 +340,8 @@ function durableOver(doc: { timers: Record<string, unknown>; heartbeat?: unknown
 	return {
 		stopped,
 		durable: {
+			// The one conversation this fake has; any other number is not this chat's (#11534).
+			conversation: async (id: number) => (id === 1 ? { id } : undefined),
 			snapshot: async () => doc,
 			commit: async (change: (tx: unknown) => Promise<unknown>) => change({ doc: async () => doc }),
 			abortTask: async (task: string) => {
@@ -359,6 +368,16 @@ test("the page is told what is armed, on the worker's clock", async () => {
 	const answer = await listArmed(durableOver({ timers: {}, heartbeat: older }).durable, 1 as never, 130_000, {} as never);
 	assert.equal(answer.heartbeat?.nextAt, 180_000, "a heartbeat from before nextAt was kept counts whole intervals");
 	assert.deepEqual(await listArmed(durableOver({ timers: {} }).durable, 1 as never, 5, {} as never), { now: 5, timers: [] });
+});
+
+test("a conversation that is not this chat's is answered as one with nothing armed (#11534)", async () => {
+	const { listArmed, cancelArmed } = await import("../../pc/armed.ts");
+	const doc = structuredClone(ARMED);
+	const { durable, stopped } = durableOver(doc);
+	assert.deepEqual(await listArmed(durable, 7 as never, 5, {} as never), { now: 5, timers: [] });
+	assert.equal(await cancelArmed(durable, 7 as never, { kind: "timer", id: "deploy" }, {} as never), "No timer with ID [deploy] found.");
+	assert.deepEqual(stopped, [], "nothing of this chat's was stopped by a key that names nothing here");
+	assert.deepEqual(Object.keys(doc.timers), ["deploy"], "the record stands");
 });
 
 test("a person's cancel takes the record away, stops the task, and answers in the CLI's words", async () => {
