@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [calver-released]
+
+<!-- USER-EDITABLE SECTION START -->
+<!-- Add your curated release notes here. -->
+<!-- USER-EDITABLE SECTION END -->
+
+### 💼 Other
+
+- A timer's wake says whether a run was going (closes #55) ([#58](https://github.com/cad0p/pi-heartbeat/pull/58))
+
+### ⚙️ Miscellaneous Tasks
+
+- A new build starts pi-config's own-packages run (closes #63)
+
+
 ## [0.1.0] - 2026-12-29
 
 <!-- USER-EDITABLE SECTION START -->
