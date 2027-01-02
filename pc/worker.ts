@@ -60,6 +60,11 @@ export default defineFacet((host, self) => {
 	thingHarness(self, TimersKind, (things) => timersPart(things, harness));
 
 	// What the page shows under the message box (web.tsx), to whoever may read the chat.
+	//
+	// The page names the conversation it is in; admitted is the caller's reach on THIS chat (his ticks on the session's
+	// agent thing), and armed.ts answers only for a conversation of this chat — his own, a branch, a subagent's. The
+	// two are separate on purpose (#11534): the admission says who may ask, the conversation check says what an answer
+	// is about, and neither stands in for the other.
 	host.serve(
 		TimersRemote,
 		(_params, _principal, _admitted, inner) => {

@@ -7,8 +7,26 @@ import { changed } from "./changed.ts";
 import { type ArmedHeartbeat, TimersDoc } from "./tasks.ts";
 import { ALL_CANCELLED, heartbeatStopped, timerCancelled } from "./words.ts";
 
-type Durable = Pick<OpenHarness["durable"], "snapshot" | "abortTask" | "commit">;
+type Durable = Pick<OpenHarness["durable"], "snapshot" | "abortTask" | "commit" | "conversation">;
 type Chat = ReturnType<typeof conversationId>;
+
+/**
+ * Whether `chat` is a conversation of this chat at all.
+ *
+ * The page names the conversation it is in and the worker answers for it, so the worker is where it is checked: a
+ * person is admitted by his ticks on the chat's agent thing (worker.ts, admitBySessionAccess) and nothing else of his
+ * is known, so the reach must come from what this worker can see. It sees exactly one chat: Pi Roam opens Durable on
+ * the session's own store and runs one worker per session (harness/runtime.ts, docs/harness.md), so the conversations
+ * of other chats are not in it, and a number minted there names this chat's own conversation of that number or
+ * nothing. What a guest of a shared chat may reach is therefore the chat's own conversations (its main one, its
+ * branches, its subagents' — all in the tree he is already shown), and never another chat's, whatever he sends.
+ *
+ * A key that names nothing here gets what a conversation with nothing armed gets: the same empty answer, the same
+ * sentence, never an error and never a hint that the number was real somewhere else.
+ */
+async function ofThisChat(durable: Durable, chat: Chat, context: Context): Promise<boolean> {
+	return (await durable.conversation(chat, context)) !== undefined;
+}
 
 /** When a heartbeat pings next. One that has run since before `nextAt` was kept: the next whole interval, as the CLI has it. */
 function nextPing({ nextAt, startedAt, intervalSeconds }: ArmedHeartbeat, now: number): number {
@@ -17,6 +35,7 @@ function nextPing({ nextAt, startedAt, intervalSeconds }: ArmedHeartbeat, now: n
 }
 
 export async function listArmed(durable: Durable, chat: Chat, now: number, context: Context) {
+	if (!(await ofThisChat(durable, chat, context))) return { now, timers: [] };
 	const doc = await durable.snapshot(TimersDoc, chat, context);
 	const { heartbeat } = doc ?? {};
 	return {
@@ -40,6 +59,9 @@ export async function cancelArmed(
 	{ kind, id }: { readonly kind: "timer" | "heartbeat" | "all"; readonly id: string },
 	context: Context,
 ): Promise<string> {
+	// Two facts, one answer: a conversation that is not this chat's, and one of this chat's with nothing armed in it,
+	// are both "nothing was cancelled" — the person is never told which kind of nothing he found.
+	if (!(await ofThisChat(durable, chat, context))) return answer(kind, id, undefined, false);
 	if ((await durable.snapshot(TimersDoc, chat, context)) === undefined) return answer(kind, id, undefined, false);
 	// The record goes first: without it a task that still wakes says nothing, and one that ended badly leaves none behind.
 	const { tasks, heartbeat, found } = await durable.commit(async (tx) => {
